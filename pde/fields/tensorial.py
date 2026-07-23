@@ -1,7 +1,3 @@
-"""Defines a tensorial field of rank 2 over a grid.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -27,14 +23,6 @@ if TYPE_CHECKING:
 
 
 class Tensor2Field(DataFieldBase):
-    """Tensor field of rank 2 discretized on a grid.
-
-    Warning:
-        Components of the tensor field are given in the local basis. While the local
-        basis is identical to the global basis in Cartesian coordinates, the local basis
-        depends on position in curvilinear coordinate systems. Moreover, the field
-        always contains all components, even if the underlying grid assumes symmetries.
-    """
 
     rank = 2
 
@@ -80,14 +68,12 @@ class Tensor2Field(DataFieldBase):
         """
         from ..tools.expressions import ScalarExpression
 
-        # check whether the correct number of expressions is given
         try:
             dim_1 = len(expressions)
             dim_2 = {len(expr) for expr in expressions}
         except TypeError:
             valid_exprs = False  # input is not a list of list
         else:
-            # check whether dimension of inputs is correct
             valid_exprs = dim_1 == grid.dim and dim_2 == {grid.dim}
         if not valid_exprs:
             axes_names = grid.axes + grid.axes_symmetric
@@ -98,7 +84,6 @@ class Tensor2Field(DataFieldBase):
             raise DimensionError(msg)
 
         if any("cartesian" in str(expression) for expression in expressions):
-            # support Cartesian coordinates via a special constant
             if consts is None:
                 consts = {}
             if "cartesian" not in consts:
@@ -106,10 +91,8 @@ class Tensor2Field(DataFieldBase):
                 consts["cartesian"] = np.moveaxis(coords_cart, -1, 0)
             assert "cartesian" in consts
 
-        # obtain the coordinates of the grid points
         points = [grid.cell_coords[..., i] for i in range(grid.num_axes)]
 
-        # evaluate all components at all points
         data: list[list[NumericArray]] = [[None] * grid.dim for _ in range(grid.dim)]  # type: ignore
         for i in range(grid.dim):
             for j in range(grid.dim):
@@ -124,27 +107,10 @@ class Tensor2Field(DataFieldBase):
                 values = np.broadcast_to(expr(*points), grid.shape)
                 data[i][j] = values
 
-        # create tensor field from the data
         return cls(grid=grid, data=data, label=label, dtype=dtype)
 
     def _get_axes_index(self, key: tuple[int | str, int | str]) -> tuple[int, int]:
-        """Turns a general index of two axis into a tuple of two numeric indices.
-
-        Args:
-            key (tuple of str or int):
-                Specifies the two axes by their index or name
-
-        Returns:
-            tuple of int: The indices of the axes
-        """
-        try:
-            if len(key) != 2:
-                msg = "Index must be given as two integers"
-                raise IndexError(msg)
-        except TypeError as err:
-            msg = "Index must be given as two values"
-            raise IndexError(msg) from err
-        return tuple(self.grid.get_axis_index(k) for k in key)  # type: ignore
+        pass
 
     def __getitem__(self, key: tuple[int | str, int | str]) -> ScalarField:
         """Extract a single component of the tensor field as a scalar field."""
@@ -169,20 +135,7 @@ class Tensor2Field(DataFieldBase):
 
     @DataFieldBase._data_flat.setter  # type: ignore
     def _data_flat(self, value):
-        """Set the data from a value from a collection."""
-        # create a view and reshape it to disallow copying
-        data_full = value.view()
-        dim = self.grid.dim
-        full_grid_shape = tuple(s + 2 for s in self.grid.shape)
-        data_full.shape = (dim, dim, *full_grid_shape)
-
-        # set the result as the full data array
-        self._data_full = data_full
-
-        # ensure that no copying happened
-        if not np.may_share_memory(self.data, value):
-            msg = "Spurious copy detected!"
-            raise RuntimeError(msg)
+        pass
 
     @overload
     def dot(
@@ -232,13 +185,11 @@ class Tensor2Field(DataFieldBase):
             :class:`~pde.fields.vectorial.VectorField` or
             :class:`~pde.fields.tensorial.Tensor2Field`: result of applying dot operator
         """
-        # check input
         self.grid.assert_grid_compatible(other.grid)
         if not isinstance(other, (VectorField, Tensor2Field)):
             msg = "Second term must be a vector or tensor field"
             raise TypeError(msg)
 
-        # create and check the output instance
         if out is None:
             out = other.__class__(self.grid, dtype=get_common_dtype(self, other))
         else:
@@ -247,7 +198,6 @@ class Tensor2Field(DataFieldBase):
                 raise TypeError(msg)
             self.grid.assert_grid_compatible(out.grid)
 
-        # calculate the result
         other_data = other.data.conj() if conjugate else other.data
         np.einsum("ij...,j...->i...", self.data, other_data, out=out.data)
         if label is not None:
@@ -284,17 +234,7 @@ class Tensor2Field(DataFieldBase):
         return self.apply_operator("tensor_divergence", bc=bc, out=out, **kwargs)  # type: ignore
 
     def is_symmetric(self, rtol=1e-05, atol=1e-08) -> bool:
-        """Returns whether the tensor is symmetric.
-
-        Args:
-            rtol (float):
-                The relative tolerance parameter (see :func:`~numpy.allclose`).
-            atol (float):
-                The absolute tolerance parameter (see :func:`~numpy.allclose`).
-        """
-        # transpose the tensor data for each grid point
-        data_T = self.data.transpose((1, 0, *tuple(range(2, 2 + self.grid.num_axes))))
-        return np.allclose(self.data, data_T, rtol=rtol, atol=atol)
+        pass
 
     def to_scalar(
         self, scalar: str = "auto", *, label: str | None = "scalar `{scalar}`"
@@ -366,10 +306,6 @@ class Tensor2Field(DataFieldBase):
                 data = self.data[0, 0]
             else:
                 data = np.zeros(self.grid.shape)
-                # this iterates over all of space and might thus be slow, but
-                # the interface of np.linalg.det is not very flexible. We could
-                # in principle use the definition of np.linalg.det without the
-                # multiple checks to gain some speed
                 for idx in np.ndindex(*self.grid.shape):
                     data[idx] = np.linalg.det(self.data[(..., *idx)])
 
@@ -381,7 +317,6 @@ class Tensor2Field(DataFieldBase):
             )
             raise ValueError(msg)
 
-        # determine label of the result
         if self.label is None:
             if label is not None:
                 label = label.format(scalar=scalar)
@@ -397,51 +332,7 @@ class Tensor2Field(DataFieldBase):
         *,
         label: str | None = None,
     ) -> Tensor2Field:
-        """Convert tensor to a specific form in each point in space.
-
-        Args:
-            form (str):
-                Determines the form (`symmetric`, `anti-symmetric`, `transposed`,
-                or `traceless`) that the converted tensors should have.
-            inplace (bool):
-                Overwrites current field if `True`
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            :class:`~pde.fields.tensorial.Tensor2Field`: converted tensor field
-        """
-        # prepare field to return
-        out = self if inplace else self.copy()
-        if label:
-            out.label = label
-
-        # apply actual operation
-        if form == "symmetric":
-            out += self.transpose()
-            out *= 0.5
-
-        elif form == "anti-symmetric":
-            out -= self.transpose()
-            out *= 0.5
-
-        elif form == "transposed":
-            axes = (1, 0, *tuple(range(2, 2 + self.grid.num_axes)))
-            out.data = self.data.transpose(axes)
-            # This operation does an unnecessary copy, but we didn't figure out a safe
-            # way of transposing numpy arrays in place. In principle, this should be
-            # doable since transpose often returns a view.
-
-        elif form == "traceless":
-            trace = out.data.trace(axis1=0, axis2=1)
-            diag_idx = np.diag_indices(self.grid.dim, ndim=2)
-            out.data[diag_idx] -= trace / self.grid.dim
-
-        else:
-            msg = f"Undefined conversion `{form}`"
-            raise ValueError(msg)
-
-        return out
+        pass
 
     def trace(self, *, label: str | None = "trace") -> ScalarField:
         """Return the trace of the tensor field as a scalar field.
@@ -457,18 +348,7 @@ class Tensor2Field(DataFieldBase):
     def transpose(
         self, inplace: bool = False, *, label: str = "transpose"
     ) -> Tensor2Field:
-        """Return the transpose of the tensor field.
-
-        Args:
-            inplace (bool):
-                Overwrites current field if `True`
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            :class:`~pde.fields.tensorial.Tensor2Field`: transpose of the tensor field
-        """
-        return self.convert("transposed", inplace=inplace, label=label)
+        pass
 
     def symmetrize(
         self,
@@ -477,34 +357,10 @@ class Tensor2Field(DataFieldBase):
         *,
         label: str | None = None,
     ) -> Tensor2Field:
-        """Symmetrize the tensor field.
-
-        Args:
-            make_traceless (bool):
-                Determines whether the result is also traceless
-            inplace (bool):
-                Overwrites current field if `True`
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            :class:`~pde.fields.tensorial.Tensor2Field`: result of the operation
-        """
-        res = self.convert("symmetric", inplace=inplace, label=label)
-        if make_traceless:
-            res.convert("traceless", inplace=True)
-        return res
+        pass
 
     def _update_plot_components(self, reference: list[list[PlotReference]]) -> None:
-        """Update a component plot with the current field values.
-
-        Args:
-            reference (list of :class:`PlotReference`):
-                All references of the plot to update
-        """
-        for i in range(self.grid.dim):
-            for j in range(self.grid.dim):
-                self[i, j]._update_plot(reference[i][j])
+        pass
 
     @plot_on_figure(update_method="_update_plot_components")
     def plot_components(
@@ -513,40 +369,4 @@ class Tensor2Field(DataFieldBase):
         fig=None,
         **kwargs,
     ) -> list[list[PlotReference]]:
-        r"""Visualize all the components of this tensor field.
-
-        Args:
-            kind (str or list of str):
-                Determines the kind of the visualizations. Supported values are `image`
-                or `line`. Alternatively, `auto` determines the best visualization based
-                on the grid.
-            {PLOT_ARGS}
-            **kwargs:
-                All additional keyword arguments are forwarded to the actual plotting
-                function of all subplots.
-
-        Returns:
-            2d list of :class:`PlotReference`: Instances that contain information
-            to update all the plots with new data later.
-        """
-        # create all the subpanels
-        dim = self.grid.dim
-        axs = fig.subplots(nrows=dim, ncols=dim, squeeze=False)
-
-        # plot all the elements onto the respective axes
-        kwargs.setdefault("action", "none")
-        kwargs["kind"] = kind
-        comps = self.grid.axes + self.grid.axes_symmetric
-        references = [
-            [
-                self[i, j].plot(
-                    ax=axs[i][j],
-                    title=f"{comps[i]}{comps[j]} Component",
-                    **kwargs,
-                )
-                for j in range(dim)
-            ]
-            for i in range(dim)
-        ]
-        # return the references for all subplots
-        return references
+        pass

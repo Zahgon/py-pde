@@ -1,12 +1,3 @@
-r"""This module implements differential operators on spherical grids.
-
-.. autosummary::
-   :nosignatures:
-
-   make_poisson_solver
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -41,13 +32,11 @@ def _get_laplace_matrix(bcs: BoundariesList) -> tuple[NumericArray, NumericArray
     assert isinstance(bcs.grid, SphericalSymGrid)
     bcs.check_value_rank(0)
 
-    # calculate preliminary quantities
     dim_r = bcs.grid.shape[0]
     dr = bcs.grid.discretization[0]
     rs = bcs.grid.axes_coords[0]
     r_min, r_max = bcs.grid.axes_bounds[0]
 
-    # create a conservative spherical laplace operator
     rl = r_min + dr * np.arange(dim_r)  # inner radii of spherical shells
     rh = rl + dr  # outer radii
     assert np.isclose(rh[-1], r_max)
@@ -93,18 +82,4 @@ def _get_laplace_matrix(bcs: BoundariesList) -> tuple[NumericArray, NumericArray
 def make_poisson_solver(
     bcs: BoundariesList, *, method: Literal["auto", "scipy"] = "auto"
 ) -> OperatorImplType:
-    """Make a operator that solves Poisson's equation.
-
-    {DESCR_POLAR_GRID}
-
-    Args:
-        bcs (:class:`~pde.grids.boundaries.axes.BoundariesList`):
-            {ARG_BOUNDARIES_INSTANCE}
-        method (str):
-            The chosen method for implementing the operator
-
-    Returns:
-        A function that can be applied to an array of values
-    """
-    matrix, vector = _get_laplace_matrix(bcs)
-    return make_general_poisson_solver(matrix, vector, method)
+    pass

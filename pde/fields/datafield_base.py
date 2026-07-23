@@ -1,7 +1,3 @@
-"""Defines base class of single fields with arbitrary rank.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -45,7 +41,6 @@ TDataField = TypeVar("TDataField", bound="DataFieldBase")
 
 
 class DataFieldBase(FieldBase, metaclass=ABCMeta):
-    """Abstract base class for describing fields of single entities."""
 
     rank: int  # the rank of the tensor field
 
@@ -78,12 +73,10 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
                 Indicates whether the ghost cells are included in data
         """
         if isinstance(data, self.__class__):
-            # special case where a DataFieldBase is supplied
             data_arr = number_array(data._data_full, dtype=dtype, copy=True)
             super().__init__(grid, data=data_arr, label=label)
 
         elif with_ghost_cells:
-            # use full data without copying (unless necessary)
             if data is None or isinstance(data, str):
                 msg = "`data` must be supplied if with_ghost_cells==True"
                 raise ValueError(msg)
@@ -91,16 +84,13 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
             super().__init__(grid, data=data_arr, label=label)
 
         else:
-            # ghost cells are not supplied => allocate full array and write valid data
             full_shape = (grid.dim,) * self.rank + tuple(s + 2 for s in grid.shape)
 
             if data is None:
-                # fill full data with zeros by default
                 data_arr = np.zeros(full_shape, dtype=dtype)
                 super().__init__(grid, data=data_arr, label=label)
 
             elif isinstance(data, str):
-                # allocate empty data
                 if data == "empty":
                     data_arr = np.empty(full_shape, dtype=dtype)
                 elif data == "zeros":
@@ -113,13 +103,11 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
                 super().__init__(grid, data=data_arr, label=label)
 
             elif isinstance(data, DataFieldBase):
-                # copy the full data from the supplied field
                 grid.assert_grid_compatible(data.grid)
                 data_arr = number_array(data._data_full, dtype=dtype, copy=True)
                 super().__init__(grid, data=data_arr, label=label)
 
             else:
-                # initialize empty data and set the valid data
                 data_arr = number_array(data, dtype=dtype, copy=None)
                 empty_data = np.empty(full_shape, dtype=data_arr.dtype)
                 super().__init__(grid, data=empty_data, label=label)
@@ -157,48 +145,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         dtype: DTypeLike | None = None,
         rng: np.random.Generator | None = None,
     ) -> Self:
-        """Create field with uncorrelated uniform distributed random values.
-
-        A complex field is returned when `vmin` or `vmax` is a complex number. In this
-        case, the real and imaginary parts of these arguments are used to determine
-        the distribution of the real and imaginary parts of the resulting field.
-        Consequently, :code:`ScalarField.random_uniform(grid, 0, 1 + 1j)` creates a
-        complex field where the real and imaginary parts are chosen from a standard
-        uniform distribution.
-
-        Real and imaginary parts of fields, all components of vector and tensor fields,
-        as well as all spatial positions are always uncorrelated.
-
-        Args:
-            grid (:class:`~pde.grids.base.GridBase`):
-                Grid defining the space on which this field is defined
-            vmin (float):
-                Lower bound for the random values
-            vmax (float):
-                Upper bound for the random values
-            label (str, optional):
-                Name of the returned field
-            dtype (numpy dtype):
-                The data type of the field. If omitted, it defaults to `double` if both
-                `vmin` and `vmax` are real, otherwise it is `complex`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-        """
-        rng = np.random.default_rng(rng)
-
-        # determine the shape of the data array
-        shape = (grid.dim,) * cls.rank + grid.shape
-
-        if np.iscomplexobj(vmin) or np.iscomplexobj(vmax):
-            # create complex random numbers for the field
-            real_part = rng.uniform(np.real(vmin), np.real(vmax), size=shape)
-            imag_part = rng.uniform(np.imag(vmin), np.imag(vmax), size=shape)
-            data: NumericArray = real_part + 1j * imag_part
-        else:
-            # create real random numbers for the field
-            data = rng.uniform(vmin, vmax, size=shape)
-
-        return cls(grid, data=data, label=label, dtype=dtype)
+        pass
 
     @classmethod
     def random_normal(
@@ -293,10 +240,8 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         """
         rng = np.random.default_rng(rng)
 
-        # check whether we need to create a complex field
         ret_complex = np.iscomplexobj(mean) or np.iscomplexobj(std)
         if ret_complex:
-            # distribution parameters are complex
             if dtype is None:
                 dtype = complex
             dtype = np.dtype(dtype)
@@ -305,7 +250,6 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
                 raise TypeError(msg)
 
         else:
-            # distribution parameters are both real
             if dtype is None:
                 dtype = float
             dtype = np.dtype(dtype)
@@ -314,7 +258,6 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
                     "Requested complex `dtype` but both `mean` and `std` are real."
                 )
 
-        # create a function for creating a single noise field
         make_scalar_field = make_correlated_noise(
             grid.shape,
             correlation=correlation,
@@ -336,7 +279,6 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
                     out[idx] = make_scalar_field()
                 return out
 
-        # create random fields with correct mean and standard deviation
         if scaling == "none":
             scale = 1
         elif scaling == "physical":
@@ -346,15 +288,12 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
             raise ValueError(msg)
 
         if ret_complex:
-            # create complex random numbers for the field
             assert issubclass(dtype.type, np.complexfloating)  # assert complex dtype
             data: NumericArray = scale * make_random_field()
-            # scale the result according to the mean and standard deviation
             real_part = np.real(mean) + np.real(std) * data.real
             imag_part = np.imag(mean) + np.imag(std) * data.imag
             data = real_part + 1j * imag_part
         else:
-            # create real random numbers for the field
             data = mean + std * scale * make_random_field()
 
         return cls(grid, data=data, label=label, dtype=dtype)
@@ -371,68 +310,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         dtype: DTypeLike | None = None,
         rng: np.random.Generator | None = None,
     ) -> Self:
-        r"""Create a random field build from harmonics.
-
-        The resulting fields will be highly correlated in space and can thus
-        serve for testing differential operators.
-
-        With the default settings, the resulting field :math:`c_i(\mathbf{x})`
-        is given by
-
-        .. math::
-            c_i(\mathbf{x}) = \prod_{\alpha=1}^N \sum_{j=1}^M a_{ij\alpha}
-                \cos\left(\frac{2 \pi x_\alpha}{j L_\alpha}\right) \;,
-
-        where :math:`N` is the number of spatial dimensions, each with length
-        :math:`L_\alpha`, :math:`M` is the number of modes given by `modes`, and
-        :math:`a_{ij\alpha}` are random amplitudes, chosen from a uniform
-        distribution over the interval [0, 1].
-
-        Note that the product could be replaced by a sum when
-        `axis_combination = numpy.add` and the :math:`\cos()` could be any other
-        function given by the parameter `harmonic`.
-
-        Args:
-            grid (:class:`~pde.grids.base.GridBase`):
-                Grid defining the space on which this field is defined
-            modes (int):
-                Number :math:`M` of harmonic modes
-            harmonic (callable):
-                Determines which harmonic function is used. Typical values are
-                :func:`numpy.sin` and :func:`numpy.cos`, which basically relate
-                to different boundary conditions applied at the grid boundaries.
-            axis_combination (callable):
-                Determines how values from different axis are combined. Typical
-                choices are :func:`numpy.multiply` and :func:`numpy.add`
-                resulting in products and sums of the values along axes,
-                respectively.
-            label (str, optional):
-                Name of the returned field
-            dtype (numpy dtype):
-                The data type of the field. If omitted, it defaults to `double`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-        """
-        rng = np.random.default_rng(rng)
-
-        tensor_shape = (grid.dim,) * cls.rank
-
-        data = np.empty(tensor_shape + grid.shape)
-        # determine random field for each component
-        for index in np.ndindex(*tensor_shape):
-            data_axis = []
-            # random harmonic function along each axis
-            for i in range(len(grid.axes)):
-                # choose wave vectors
-                ampl = rng.random(size=modes)  # amplitudes
-                x = discretize_interval(0, 2 * np.pi, grid.shape[i])[0]
-                data_axis.append(
-                    sum(a * harmonic(n * x) for n, a in enumerate(ampl, 1))
-                )
-            # full dataset is product of values along axes
-            data[index] = functools.reduce(axis_combination.outer, data_axis)
-
-        return cls(grid, data=data, label=label, dtype=dtype)
+        pass
 
     @classmethod
     def random_colored(
@@ -445,57 +323,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         dtype: DTypeLike | None = None,
         rng: np.random.Generator | None = None,
     ) -> Self:
-        r"""Create a field of random values with colored noise.
-
-        The spatially correlated values obey
-
-        .. math::
-            \langle c_i(\boldsymbol k) c_j(\boldsymbol k’) \rangle =
-                \Gamma^2 |\boldsymbol k|^\nu \delta_{ij}
-                \delta(\boldsymbol k - \boldsymbol k’)
-
-        in spectral space, where :math:`\boldsymbol k` is the wave vector. The special
-        case :math:`\nu = 0` corresponds to white noise. Note that the spatial
-        correlations always assume periodic boundary conditions (even if the underlying
-        grid does not) and that the components of tensor fields are uncorrelated.
-
-        Args:
-            grid (:class:`~pde.grids.base.GridBase`):
-                Grid defining the space on which this field is defined
-            exponent (float):
-                Exponent :math:`\nu` of the power spectrum
-            scale (float):
-                Scaling factor :math:`\Gamma` determining noise strength
-            label (str, optional):
-                Name of the returned field
-            dtype (numpy dtype):
-                The data type of the field. If omitted, it defaults to `double`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-        """
-        # deprecated since 2025-04-04
-        warnings.warn(
-            "`random_colored` method is deprecated. Use `random_normal` with "
-            "correlation='power law' instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
-        # get function making colored noise
-        from ..tools.spectral import make_colored_noise
-
-        make_scalar_field = make_colored_noise(
-            grid.shape, dx=grid.discretization, exponent=exponent, rng=rng
-        )
-
-        # create random fields for each tensor component
-        tensor_shape = (grid.dim,) * cls.rank
-        data = np.empty(tensor_shape + grid.shape)
-        # determine random field for each component
-        for index in np.ndindex(*tensor_shape):
-            data[index] = scale * make_scalar_field()
-
-        return cls(grid, data=data, label=label, dtype=dtype)
+        pass
 
     @classmethod
     def get_class_by_rank(cls, rank: int) -> type[DataFieldBase]:
@@ -539,7 +367,6 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
             class_name = attributes.pop("class")
             assert class_name == cls.__name__
 
-        # create the instance from the attributes
         return cls(attributes.pop("grid"), data=data, **attributes)
 
     def copy(
@@ -579,8 +406,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
 
     @property
     def data_shape(self) -> tuple[int, ...]:  # type: ignore
-        """tuple: the shape of the data at each grid point"""
-        return (self.grid.dim,) * self.rank
+        pass
 
     @classmethod
     def unserialize_attributes(cls, attributes: dict[str, str]) -> dict[str, Any]:
@@ -602,31 +428,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         return results
 
     def _write_to_image(self, filename: str, **kwargs) -> None:
-        r"""Write data to image.
-
-        Args:
-            filename (str):
-                The path to the image that will be created
-            **kwargs:
-                Additional keyword arguments that affect the image. For
-                instance, some fields support a `scalar` argument that
-                determines how they are converted to a scalar. Non-Cartesian
-                grids might support a `performance_goal` argument to influence
-                how an image is created from the raw data. Finally, the
-                remaining arguments are are passed to
-                :func:`matplotlib.pyplot.imsave` to affect the appearance.
-        """
-        import matplotlib.pyplot as plt
-
-        # obtain image data
-        get_image_args = {}
-        for key in ["performance_goal", "scalar"]:
-            if key in kwargs:
-                get_image_args[key] = kwargs.pop(key)
-        img = self.get_image_data(**get_image_args)
-
-        kwargs.setdefault("cmap", "gray")
-        plt.imsave(filename, img["data"].T, origin="lower", **kwargs)
+        pass
 
     @cached_method()
     def make_interpolator(
@@ -636,29 +438,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         with_ghost_cells: bool = False,
         backend: str | BackendBase = "default",
     ) -> Callable[[FloatingArray, NumericArray], NumberOrArray]:
-        r"""Returns a function that can be used to interpolate values.
-
-        Args:
-            fill (Number, optional):
-                Determines how values out of bounds are handled. If `None`, a
-                `ValueError` is raised when out-of-bounds points are requested.
-                Otherwise, the given value is returned.
-            with_ghost_cells (bool):
-                Flag indicating that the interpolator should work on the full data array
-                that includes values for the ghost points. If this is the case, the
-                boundaries are not checked and the coordinates are used as is.
-            backend (str):
-                The name of the backend to use to implement this operator.
-
-        Returns:
-            A function which returns interpolated values when called with arbitrary
-            positions within the space of the grid.
-        """
-        from ..backends import get_backend
-
-        return get_backend(backend).make_interpolator(
-            self, fill=fill, with_ghost_cells=with_ghost_cells
-        )
+        pass
 
     @fill_in_docstring
     def interpolate(
@@ -668,36 +448,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         bc: BoundariesData | None = None,
         fill: Number | None = None,
     ) -> NumericArray:
-        r"""Interpolate the field to points between support points.
-
-        Args:
-            point (:class:`~numpy.ndarray`):
-                The points at which the values should be obtained. This is given in grid
-                coordinates.
-            bc:
-                The boundary conditions applied to the field, which affects values close
-                to the boundary. If omitted, the argument `fill` is used to determine
-                values outside the domain.
-                {ARG_BOUNDARIES_OPTIONAL}
-            fill (Number, optional):
-                Determines how values out of bounds are handled. If `None`, a
-                `ValueError` is raised when out-of-bounds points are requested.
-                Otherwise, the given value is returned.
-
-        Returns:
-            :class:`~numpy.ndarray`: the values of the field
-        """
-        if bc is not None:
-            # impose boundary conditions and then interpolate using ghost cells
-            self.set_ghost_cells(bc, set_corners=True)
-            interpolator = self.make_interpolator(fill=fill, with_ghost_cells=True)
-
-        else:
-            # create an interpolator without imposing boundary conditions
-            interpolator = self.make_interpolator(fill=fill, with_ghost_cells=False)
-
-        # do the actual interpolation
-        return interpolator(np.asarray(point))  # type: ignore
+        pass
 
     @fill_in_docstring
     def interpolate_to_grid(
@@ -708,120 +459,16 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         fill: Number | None = None,
         label: str | None = None,
     ) -> Self:
-        """Interpolate the data of this field to another grid.
-
-        Args:
-            grid (:class:`~pde.grids.base.GridBase`):
-                The grid of the new field onto which the current field is
-                interpolated.
-            bc:
-                The boundary conditions applied to the field, which affects values close
-                to the boundary. If omitted, the argument `fill` is used to determine
-                values outside the domain.
-                {ARG_BOUNDARIES_OPTIONAL}
-            fill (Number, optional):
-                Determines how values out of bounds are handled. If `None`, a
-                `ValueError` is raised when out-of-bounds points are requested.
-                Otherwise, the given value is returned.
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            Field of the same rank as the current one.
-        """
-        msg = f"Cannot interpolate {self.__class__.__name__}"
-        raise NotImplementedError(msg)
+        pass
 
     def insert(self, point: FloatingArray, amount: ArrayLike) -> None:
-        """Adds an (integrated) value to the field at an interpolated position.
-
-        Args:
-            point (:class:`~numpy.ndarray`):
-                The point inside the grid where the value is added. This is
-                given in grid coordinates.
-            amount (Number or :class:`~numpy.ndarray`):
-                The amount that will be added to the field. The value describes
-                an integrated quantity (given by the field value times the
-                discretization volume). This is important for consistency with
-                different discretizations and in particular grids with
-                non-uniform discretizations.
-        """
-        point = np.atleast_1d(point)
-        amount = np.broadcast_to(amount, self.data_shape)
-        grid = self.grid
-        grid_dim = len(grid.axes)
-
-        if point.size != grid_dim or point.ndim != 1:
-            msg = f"Dimension mismatch for point {point}"
-            raise DimensionError(msg)
-
-        # determine the grid coordinates next to the chosen points
-        low = np.array(grid.axes_bounds)[:, 0]
-        c_l, d_l = np.divmod((point - low) / grid.discretization - 0.5, 1.0)
-        c_l = c_l.astype(int)  # support points to the left of the chosen points
-        w_l = 1 - d_l  # weights of the low point
-        w_h = d_l  # weights of the high point
-
-        # apply periodic boundary conditions to grid coordinates
-        c_h = c_l + 1  # support points to the right of the chosen points
-        for ax in np.flatnonzero(grid.periodic):
-            c_l[..., ax] %= grid.shape[ax]
-            c_h[..., ax] %= grid.shape[ax]
-
-        # determine the valid points and the total weight in first iteration
-        total_weight = 0.0
-        cells = []
-        for i in np.ndindex(*((2,) * grid_dim)):
-            coords = np.choose(i, [c_l, c_h])
-            if np.all(coords >= 0) and np.all(coords < grid.shape):
-                weight = np.prod(np.choose(i, [w_l, w_h]))
-                total_weight += weight
-                cells.append((tuple(coords), weight))
-
-        if total_weight == 0:
-            msg = "Point lies outside grid"
-            raise DomainError(msg)
-
-        # alter each point in second iteration
-        for coords, weight in cells:
-            chng = weight * amount / (total_weight * grid.cell_volumes[coords])
-            self.data[(Ellipsis, *coords)] += chng
+        pass
 
     @fill_in_docstring
     def get_boundary_values(
         self, axis: int, upper: bool, bc: BoundariesData | None
     ) -> NumberOrArray:
-        """Get the field values directly on the specified boundary.
-
-        Args:
-            axis (int):
-                The axis perpendicular to the boundary
-            upper (bool):
-                Whether the boundary is at the upper side of the axis
-            bc:
-                The boundary conditions applied to the field. If this is `None`, it is
-                assumed that boundary conditions have been set beforehand, e.g., using
-                :meth:`set_ghost_cells`.
-                {ARG_BOUNDARIES_OPTIONAL}
-
-        Returns:
-            :class:`~numpy.ndarray`: The discretized values on the boundary
-        """
-        if bc is not None:
-            self.set_ghost_cells(bc=bc)
-
-        l_wall: list[slice | int] = [slice(1, -1)] * self.grid.num_axes
-        l_ghost = l_wall.copy()
-        if upper:
-            l_wall[axis] = -2
-            l_ghost[axis] = -1
-        else:
-            l_wall[axis] = 1
-            l_ghost[axis] = 0
-        i_wall = (..., *tuple(l_wall))
-        i_ghost = (..., *tuple(l_ghost))
-
-        return (self._data_full[i_wall] + self._data_full[i_ghost]) / 2
+        pass
 
     @fill_in_docstring
     def set_ghost_cells(self, bc: BoundariesData, *, args=None, **kwargs) -> None:
@@ -844,8 +491,7 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
 
     @property
     def integral(self) -> NumericArray:
-        """:class:`~numpy.ndarray`: integral of each component over space."""
-        return self.grid.integrate(self.data)  # type: ignore
+        pass
 
     @abstractmethod
     def to_scalar(
@@ -855,46 +501,15 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
 
     @property
     def average(self) -> NumberOrArray:
-        """Float or :class:`~numpy.ndarray`: the average of data.
-
-        This is calculated by integrating each component of the field over space and
-        dividing by the grid volume
-        """
-        return self.integral / self.grid.volume
+        pass
 
     @property
     def fluctuations(self) -> NumberOrArray:
-        """Float or :class:`~numpy.ndarray`: quantification of the average fluctuations.
-
-        The fluctuations are defined as the standard deviation of the data scaled by the
-        cell volume. This definition makes the fluctuations independent of the
-        discretization. It corresponds to the physical scaling available in the
-        :func:`~DataFieldBase.random_normal`.
-
-        Returns:
-            :class:`~numpy.ndarray`: A tensor with the same rank of the field,
-            specifying the fluctuations of each component of the tensor field
-            individually. Consequently, a simple scalar is returned for a
-            :class:`~pde.fields.scalar.ScalarField`.
-        """
-        scaled_data = self.data * np.sqrt(self.grid.cell_volumes)
-        axes = tuple(range(self.rank, self.data.ndim))
-        return np.std(scaled_data, axis=axes)  # type: ignore
+        pass
 
     @property
     def magnitude(self) -> float:
-        """float: determine the (scalar) magnitude of the field
-
-        This is calculated by getting a scalar field using the default arguments of the
-        :func:`to_scalar` method, averaging the result over the whole grid, and taking
-        the absolute value.
-        """
-        if self.rank == 0:
-            return abs(self.average)  # type: ignore
-        if self.rank > 0:
-            return abs(self.to_scalar().average)  # type: ignore
-        msg = "Rank must be non-negative"
-        raise AssertionError(msg)
+        pass
 
     @fill_in_docstring
     def apply_operator(
@@ -934,16 +549,13 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         """
         from ..backends import get_backend
 
-        # get information about the operator
         backend_impl = get_backend(backend)
         operator_info = backend_impl.get_operator_info(self.grid, operator)
         out_cls = self.get_class_by_rank(operator_info.rank_out)
 
-        # impose boundary conditions on the input
         if bc is not None:
             self.set_ghost_cells(bc, args=args)
 
-        # prepare the output field
         if out is None:
             out = out_cls(self.grid, data="empty", label=label, dtype=self.dtype)
         elif not isinstance(out, out_cls):
@@ -954,7 +566,6 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
             if label is not None:
                 out.label = label
 
-        # apply the operator, assuming that boundary conditions were set
         op = self.grid.make_operator_no_bc(
             operator_info, backend=backend_impl, **kwargs
         )
@@ -992,80 +603,26 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         out: Self | None = None,
         label: str | None = None,
     ) -> Self:
-        """Applies Gaussian smoothing with the given standard deviation.
-
-        This function respects periodic boundary conditions of the underlying grid,
-        using reflection when no periodicity is specified.
-
-        Args:
-            sigma (float):
-                Gives the standard deviation of the smoothing in real length units
-                (default: 1)
-            out (FieldBase, optional):
-                Optional field into which the smoothed data is stored. Setting this
-                to the input field enables in-place smoothing.
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            Field with smoothed data. This is stored at `out` if given.
-        """
-        from scipy import ndimage
-
-        # allocate memory for storing output
-        if out is None:
-            out = self.__class__(self.grid, label=self.label)
-        else:
-            self.assert_field_compatible(out)
-
-        # apply Gaussian smoothing for each axis
-        data_in = self.data  # use the field data as input
-        data_out = out.data  # write to the output
-        for axis in range(-len(self.grid.axes), 0):
-            sigma_dx = sigma / self.grid.discretization[axis]
-            mode = "wrap" if self.grid.periodic[axis] else "reflect"
-            ndimage.gaussian_filter1d(  # type: ignore
-                data_in, sigma=sigma_dx, axis=axis, output=data_out, mode=mode
-            )
-            data_in = data_out  # use this smoothed data as input for next axis
-
-        # return the data in the correct field class
-        if label:
-            out.label = label
-        return out
+        pass
 
     def get_line_data(
         self, scalar: str = "auto", extract: str = "auto"
     ) -> dict[str, Any]:
-        # turn field into scalar field
-        scalar_data = self.to_scalar(scalar).data
-
-        # extract the line data
-        data = self.grid.get_line_data(scalar_data, extract=extract)
-        if data.get("label_y"):
-            if self.label:
-                data["label_y"] = f"{self.label} ({data['label_y']})"
-        else:
-            data["label_y"] = self.label
-        return data
+        pass
 
     def get_image_data(
         self, scalar: str = "auto", transpose: bool = False, **kwargs
     ) -> dict[str, Any]:
-        # turn field into scalar field
         scalar_data = self.to_scalar(scalar).data
 
-        # remove imaginary parts
         if self.is_complex:
             self._logger.warning("Only the absolute value of complex data is shown")
             scalar_data = abs(scalar_data)
 
-        # extract the image data
         data = self.grid.get_image_data(scalar_data, **kwargs)
         data["title"] = self.label
 
         if transpose:
-            # adjust image data such that the transpose is plotted
             data["x"], data["y"] = data["y"], data["x"]
             data["data"] = data["data"].T
             data["label_x"], data["label_y"] = data["label_y"], data["label_x"]
@@ -1096,76 +653,10 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         ylim: tuple[float, float] | None = None,
         **kwargs,
     ) -> PlotReference:
-        r"""Visualize a field using a 1d line plot.
-
-        Args:
-            ax (:class:`matplotlib.axes.Axes`):
-                Figure axes to be used for plotting.
-            scalar (str or int):
-                The method for extracting scalars as described in
-                :meth:`DataFieldBase.to_scalar`.
-            extract (str):
-                The method used for extracting the line data.
-            ylabel (str):
-                Label of the y-axis. If omitted, the label is chosen automatically from
-                the data field.
-            ylim (tuple of float):
-                Limits of the y-axis. If omitted, the data range is used
-            **kwargs:
-                Additional arguments are passed to :func:`matplotlib.pyplot.plot`
-
-        Returns:
-            :class:`PlotReference`: Instance that contains information to update
-            the plot with new data later.
-        """
-        # obtain data for the plot
-        line_data = self.get_line_data(scalar=scalar, extract=extract)
-
-        # warn if there is an imaginary part
-        if np.any(np.iscomplex(line_data["data_y"])):
-            self._logger.warning("Only the real part of the complex data is shown")
-
-        # do the plot
-        (line2d,) = ax.plot(line_data["data_x"], line_data["data_y"].real, **kwargs)
-
-        # set some default properties
-        ax.set_xlabel(line_data["label_x"])
-        if ylabel is None:
-            ylabel = line_data.get("label_y", self.label)
-        if ylabel:
-            ax.set_ylabel(ylabel)
-        if ylim is not None:
-            ax.set_ylim(ylim)
-
-        return PlotReference(
-            ax,
-            line2d,
-            {"scalar": scalar, "extract": extract, "ylabel": ylabel, "ylim": ylim},
-        )
+        pass
 
     def _update_line_plot(self, reference: PlotReference) -> None:
-        """Update a line plot with the current field values.
-
-        Args:
-            reference (:class:`PlotReference`):
-                The reference to the plot that is updated
-        """
-        import matplotlib as mpl
-
-        # obtain data for the plot
-        scalar = reference.parameters.get("scalar", "auto")
-        extract = reference.parameters.get("extract", "auto")
-        line_data = self.get_line_data(scalar=scalar, extract=extract)
-
-        line2d = reference.element
-        if isinstance(line2d, mpl.lines.Line2D):
-            # update old plot
-            line2d.set_xdata(line_data["data_x"])
-            line2d.set_ydata(line_data["data_y"].real)
-
-        else:
-            msg = f"Unsupported plot reference {reference}"
-            raise TypeError(msg)
+        pass
 
     def _plot_image(
         self,
@@ -1175,101 +666,10 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         transpose: bool = False,
         **kwargs,
     ) -> PlotReference:
-        r"""Visualize a field using a 2d density plot.
-
-        Args:
-            ax (:class:`matplotlib.axes.Axes`):
-                Figure axes to be used for plotting.
-            colorbar (bool):
-                Determines whether a colorbar is shown
-            scalar (str or int):
-                The method for extracting scalars as described in
-                :meth:`DataFieldBase.to_scalar`.
-            transpose (bool):
-                Determines whether the transpose of the data is plotted
-            **kwargs:
-                Additional keyword arguments that affect the image. Non-Cartesian grids
-                might support `performance_goal` to influence how an image is created
-                from raw data. `vmin` and `vmax` support the special option `symmetric`
-                to enforce a symmetric color scale. A similar result can also be
-                achieved by passing `norm = "centered"`. Finally, remaining arguments
-                are passed to :func:`matplotlib.pyplot.imshow` to affect the appearance.
-
-        Returns:
-            :class:`PlotReference`: Instance that contains information to update
-            the plot with new data later.
-        """
-        from matplotlib.colors import CenteredNorm
-
-        # obtain image data with appropriate parameters
-        data_kws = {}
-        for arg in ["performance_goal", "scalar", "transpose"]:
-            if arg in kwargs:
-                data_kws[arg] = kwargs.pop(arg)
-        data = self.get_image_data(scalar, transpose, **data_kws)
-
-        # determine general plot parameters
-        kwargs.setdefault("origin", "lower")
-        kwargs.setdefault("interpolation", "none")
-        # deal with symmetric color limits
-        args = kwargs.copy()  # allow modifications in vmin and vmax
-        args["vmin"], args["vmax"] = _symmetrize_vmin_vmax(
-            args.get("vmin"), args.get("vmax"), data["data"]
-        )
-        if args.get("norm") in {"centered", "symmetric"}:
-            args["norm"] = CenteredNorm()
-        # set a diverging colormap if color limits are symmetric
-        if (
-            kwargs.get("vmin") == "symmetric"
-            or kwargs.get("vmax") == "symmetric"
-            or isinstance(args.get("norm"), CenteredNorm)
-        ):
-            args.setdefault("cmap", "PiYG")
-
-        # plot the image
-        axes_image = ax.imshow(data["data"].T, extent=data["extent"], **args)
-
-        # set some default properties
-        ax.set_xlabel(data["label_x"])
-        ax.set_ylabel(data["label_y"])
-        ax.set_title(data.get("title", self.label))
-
-        if colorbar:
-            from ..tools.plotting import add_scaled_colorbar
-
-            add_scaled_colorbar(axes_image, ax=ax)
-
-        # store parameters of the plot that are necessary for updating
-        parameters = {"scalar": scalar, "transpose": transpose}
-        if "vmin" in kwargs:
-            parameters["vmin"] = kwargs["vmin"]
-        if "vmax" in kwargs:
-            parameters["vmax"] = kwargs["vmax"]
-        return PlotReference(ax, axes_image, parameters)
+        pass
 
     def _update_image_plot(self, reference: PlotReference) -> None:
-        """Update an image plot with the current field values.
-
-        Args:
-            reference (:class:`PlotReference`):
-                The reference to the plot that is updated
-        """
-        # obtain image data
-        p = reference.parameters
-        data = self.get_image_data(
-            scalar=p.get("scalar", "auto"), transpose=p.get("transpose", False)
-        )
-
-        # update the axes image
-        reference.element.set_data(data["data"].T)
-
-        # adjust the colorbar limits
-        vmin, vmax = _symmetrize_vmin_vmax(p.get("vmin"), p.get("vmax"), data["data"])
-        if vmin is None:
-            vmin = data["data"].min()
-        if vmax is None:
-            vmax = data["data"].max()
-        reference.element.set_clim(vmin, vmax)
+        pass
 
     def _plot_vector(
         self,
@@ -1279,199 +679,17 @@ class DataFieldBase(FieldBase, metaclass=ABCMeta):
         max_points: int | None = 16,
         **kwargs,
     ) -> PlotReference:
-        r"""Visualize a field using a 2d vector plot.
-
-        Args:
-            ax (:class:`matplotlib.axes.Axes`):
-                Figure axes to be used for plotting.
-            method (str):
-                Plot type that is used. This can be either `quiver` or `streamplot`.
-            max_points (int):
-                The maximal number of points that is used along each axis. This argument
-                is only used for quiver plots. `None` indicates all points are used.
-            **kwargs:
-                Additional keyword arguments are passed to
-                :meth:`~pde.field.base.DataFieldBase.get_vector_data` and
-                :func:`matplotlib.pyplot.quiver` or
-                :func:`matplotlib.pyplot.streamplot`.
-
-        Returns:
-            :class:`PlotReference`: Instance that contains information to update
-            the plot with new data later.
-        """
-        # store the parameters of this plot for later updating
-        parameters: dict[str, Any] = {"method": method, "kwargs": kwargs}
-
-        # obtain parameter used to extract vector data
-        data_kws = {}
-        for arg in ["performance_goal", "transpose"]:
-            if arg in kwargs:
-                data_kws[arg] = kwargs.pop(arg)
-
-        if method == "quiver":
-            # plot vector field using a quiver plot
-            data_kws["max_points"] = max_points
-            data = self.get_vector_data(**data_kws)
-            element = ax.quiver(
-                data["x"], data["y"], data["data_x"].T, data["data_y"].T, **kwargs
-            )
-
-        elif method == "streamplot":
-            # plot vector field using a streamplot
-            data = self.get_vector_data(**data_kws)
-            element = ax.streamplot(
-                data["x"], data["y"], data["data_x"].T, data["data_y"].T, **kwargs
-            )
-
-        else:
-            msg = f"Vector plot `{method}` is not supported."
-            raise ValueError(msg)
-        parameters["data_kws"] = data_kws  # save data parameters
-
-        # set some default properties of the plot
-        ax.set_aspect("equal")
-        ax.set_xlabel(data["label_x"])
-        ax.set_ylabel(data["label_y"])
-        ax.set_title(data.get("title", self.label))
-
-        return PlotReference(ax, element, parameters)
+        pass
 
     def _update_vector_plot(self, reference: PlotReference) -> None:
-        """Update a vector plot with the current field values.
-
-        Args:
-            reference (:class:`PlotReference`):
-                The reference to the plot that is updated
-        """
-        # extract general parameters
-        method = reference.parameters.get("method", "quiver")
-        data_kws = reference.parameters.get("data_kws", {})
-
-        if method == "quiver":
-            # update the data of a quiver plot
-            data = self.get_vector_data(**data_kws)
-            reference.element.set_UVC(data["data_x"], data["data_y"])
-
-        elif method == "streamplot":
-            # update a streamplot by redrawing it completely
-            ax = reference.ax
-            kwargs = reference.parameters.get("kwargs", {})
-            data = self.get_vector_data(**data_kws)
-            # remove old streamplot
-            ax.cla()
-            # update with new streamplot
-            reference.element = ax.streamplot(
-                data["x"], data["y"], data["data_x"].T, data["data_y"].T, **kwargs
-            )
-
-        else:
-            msg = f"Vector plot `{method}` is not supported."
-            raise ValueError(msg)
+        pass
 
     def _update_plot(self, reference: PlotReference) -> None:
-        """Update a plot with the current field values.
-
-        Args:
-            reference (:class:`PlotReference`):
-                The reference to the plot to updated
-        """
-        import matplotlib as mpl
-
-        # update the plot based on the given reference
-        el = reference.element
-        if isinstance(el, mpl.lines.Line2D):
-            self._update_line_plot(reference)
-        elif isinstance(el, mpl.image.AxesImage):
-            self._update_image_plot(reference)
-        elif isinstance(el, (mpl.quiver.Quiver, mpl.streamplot.StreamplotSet)):
-            self._update_vector_plot(reference)
-        else:
-            msg = f"Unknown plot element {el.__class__.__name__}"
-            raise TypeError(msg)
+        pass
 
     @plot_on_axes(update_method="_update_plot")
     def plot(self, kind: str = "auto", **kwargs) -> PlotReference:
-        r"""Visualize the field.
-
-        Args:
-            kind (str):
-                Determines the visualizations. Supported values are `image`,
-                `line`, `vector`, or `interactive`. Alternatively, `auto`
-                determines the best visualization based on the field itself.
-            {PLOT_ARGS}
-            **kwargs:
-                All additional keyword arguments are forwarded to the actual
-                plotting function determined by `kind`.
-
-        Returns:
-            :class:`~pde.tools.plotting.PlotReference`: Instance that contains
-            information to update the plot with new data later.
-
-        Tip:
-            Typical additional arguments for the various plot kinds include
-
-            * :code:`kind == "line"`:
-
-              - `scalar`: Sets method for extracting scalars as described in
-                :meth:`DataFieldBase.to_scalar`.
-              - `extract`: Method used for extracting the line data.
-              - `ylabel`: Label of the y-axis.
-              - `ylim`: Data limits of the y-axis.
-              - Additional arguments are passed to :func:`matplotlib.pyplot.plot`
-
-            * :code:`kind == "image"`:
-
-              - `colorbar`: Determines whether a colorbar is shown
-              - `scalar`: Sets method for extracting scalars as described in
-                 :meth:`DataFieldBase.to_scalar`.
-              - `transpose` Determines whether the transpose of the data is plotted
-              - Most remaining arguments are passed to :func:`matplotlib.pyplot.imshow`
-
-            * :code:`kind == `"vector"`:
-
-              - `method` Can be either `quiver` or `streamplot`
-              - `transpose` Determines whether the transpose of the data is plotted
-              - `max_points` Sets max. number of points along each axis in quiver plots
-              - Additional arguments are passed to :func:`matplotlib.pyplot.quiver` or
-                :func:`matplotlib.pyplot.streamplot`.
-        """
-        # determine the correct kind of plotting
-        if kind == "auto":
-            # determine best plot for this field
-            if (
-                isinstance(self, DataFieldBase)
-                and self.rank == 1
-                and self.grid.dim == 2
-            ):
-                kind = "vector"
-            elif self.grid.num_axes == 1:
-                kind = "line"
-            else:
-                kind = "image"
-
-        elif kind == "quiver":
-            kind = "vector"
-            kwargs["method"] = "quiver"
-
-        elif kind == "streamplot":
-            kind = "vector"
-            kwargs["method"] = "streamplot"
-
-        # do the actual plotting
-        if kind == "image":
-            reference = self._plot_image(**kwargs)
-        elif kind == "line":
-            reference = self._plot_line(**kwargs)
-        elif kind == "vector":
-            reference = self._plot_vector(**kwargs)
-        else:
-            msg = (
-                f"Unsupported plot `{kind}`. Possible choices are `image`, `line`, "
-                "`vector`, or `auto`."
-            )
-            raise ValueError(msg)
-
-        return reference
+        pass
 
     def _get_napari_layer_data(
         self, scalar: str = "auto", args: dict[str, Any] | None = None
@@ -1541,16 +759,13 @@ def _symmetrize_vmin_vmax(
         tuple of float or None: The adjusted `(vmin, vmax)` values for the colormap.
     """
     if vmin == "symmetric":
-        # the lower boundary should mirror the upper boundary
         if vmax == "symmetric" or vmax is None:
             vmax = np.abs(data).max()  # type: ignore
         vmin = -vmax if vmax >= 0 else None  # type: ignore
 
     elif vmax == "symmetric":
-        # the upper boundary should mirror the lower boundary
         if vmin is None:
             vmin = -np.abs(data).max()  # type: ignore
         vmax = -vmin if vmin <= 0 else None  # type: ignore
 
-    # set the values if they are numeric
     return vmin, vmax  # type: ignore

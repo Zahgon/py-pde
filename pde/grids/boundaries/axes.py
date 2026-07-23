@@ -1,15 +1,3 @@
-r"""This module handles the boundaries of all axes of a grid.
-
-.. autosummary::
-   :nosignatures:
-
-   ~BoundariesBase
-   ~BoundariesList
-   ~BoundariesSetter
-   ~set_default_bc
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -47,7 +35,6 @@ def _is_local_bc_data(data: dict[str, Any]) -> bool:
 
 
 class BoundariesBase:
-    """Base class keeping information about how to set conditions on all boundaries."""
 
     grid: GridBase
     """:class:`~pde.grids.base.GridBase`: Grid on which boundaries are defined."""
@@ -84,11 +71,9 @@ class BoundariesBase:
             **kwargs:
                 In some cases additional data can be specified or is even required.
         """
-        # check whether this is already of the correct type
         if isinstance(data, BoundariesBase):
             return data.__class__.from_data(data, grid=grid, rank=rank, **kwargs)
 
-        # best guess based on the data:
         if callable(data):
             return BoundariesSetter.from_data(data, grid=grid, rank=rank)
         return BoundariesList.from_data(data, grid=grid, rank=rank, **kwargs)
@@ -105,7 +90,6 @@ class BoundariesBase:
 
 
 class BoundariesList(BoundariesBase):
-    """Defines boundary conditions for all axes individually."""
 
     def __init__(self, boundaries: list[BoundaryAxisBase]):
         """Initialize with a list of boundaries.
@@ -117,16 +101,13 @@ class BoundariesList(BoundariesBase):
             msg = "List of boundaries must not be empty"
             raise BCDataError(msg)
 
-        # extract grid
         self.grid = boundaries[0].grid
         self.rank = boundaries[0].rank
 
-        # check dimension
         if len(boundaries) != self.grid.num_axes:
             msg = f"Need boundary conditions for {self.grid.num_axes} axes"
             raise BCDataError(msg)
 
-        # check consistency
         for axis, boundary in enumerate(boundaries):
             if boundary.grid != self.grid:
                 grids = ", ".join(str(b.grid) for b in boundaries)
@@ -147,7 +128,6 @@ class BoundariesList(BoundariesBase):
                 )
                 raise PeriodicityError(msg)
 
-        # create the list of boundaries
         self._axes: list[BoundaryAxisBase] = boundaries
 
     @classmethod
@@ -167,7 +147,6 @@ class BoundariesList(BoundariesBase):
                 Additional keyword arguments (unused)
         """
         if config["boundaries.accept_lists"] and ("low" in data or "high" in data):
-            # check for legacy format that has been deprecated on 2024-11-23
             warnings.warn(
                 "Deprecated format for boundary conditions. " + cls.get_help(),
                 DeprecationWarning,
@@ -179,21 +158,16 @@ class BoundariesList(BoundariesBase):
             ]
 
         if _is_local_bc_data(data):
-            # detected identifier signifying that a single condition was specified
-            # -> create the same boundary condition for all axes
             return [
                 get_boundary_axis(grid, i, data, rank=rank)
                 for i in range(grid.num_axes)
             ]
-        # else: assume that boundary conditions are given for separate axes
 
-        # initialize boundary data with wildcard default
         data = data.copy()  #  we want to modify this dictionary
         bc_all = data.pop("*", None)
         bc_data = [[bc_all, bc_all] for _ in range(grid.num_axes)]
         bc_seen = [[False, False] for _ in range(grid.num_axes)]
 
-        # replace synonymous axes names
         for pattern, repl in grid.c._axes_alt_repl.items():  # iterate replacements
             for ext in ["", "-", "+"]:  # iterate all variants
                 if pattern + ext in data:
@@ -202,13 +176,10 @@ class BoundariesList(BoundariesBase):
                         raise KeyError(msg)
                     data[repl + ext] = data.pop(pattern + ext)
 
-        # check specific boundary conditions for all axes
         for ax, ax_name in enumerate(grid.axes):
-            # overwrite boundaries whose axes are given
             if bc_axes := data.pop(ax_name, None):
                 bc_data[ax] = [bc_axes, bc_axes]
 
-            # overwrite specific conditions for one side
             if bc_lower := data.pop(ax_name + "-", None):
                 bc_data[ax][0] = bc_lower
                 bc_seen[ax][0] = True
@@ -216,7 +187,6 @@ class BoundariesList(BoundariesBase):
                 bc_data[ax][1] = bc_upper
                 bc_seen[ax][1] = True
 
-        # overwrite conditions for named boundaries
         for name, (ax, upper) in grid.boundary_names.items():
             if bc := data.pop(name, None):
                 if bc_seen[ax][upper]:
@@ -224,10 +194,8 @@ class BoundariesList(BoundariesBase):
                 bc_data[ax][upper] = bc
                 bc_seen[ax][upper] = True
 
-        # warn if some keys were left over
         if data:
             _logger.warning("Didn't use BC data from %s", list(data))
-        # find boundary conditions that have not been specified
         bcs_unspecified = []
         for ax, bc_ax in enumerate(bc_data):
             for i, bc_side in enumerate(bc_ax):
@@ -236,7 +204,6 @@ class BoundariesList(BoundariesBase):
         if bcs_unspecified:
             _logger.warning("Didn't specified BCs for %s", bcs_unspecified)
 
-        # create the actual boundary conditions
         _logger.debug("Parsed BCs as %s", bc_data)
         bcs = [
             get_boundary_axis(grid, i, tuple(boundary), rank=rank)
@@ -261,15 +228,8 @@ class BoundariesList(BoundariesBase):
             **kwargs:
                 Additional keyword arguments (unused)
         """
-        # distinguish different possible data formats based on their type
         if isinstance(data, BoundariesList):
-            # boundaries are already in the correct format
             if data.grid._mesh is not None:
-                # we need to exclude this case since otherwise we get into a rabbit hole
-                # where it is not clear what grid boundary conditions belong to. The
-                # idea is that users only create boundary conditions for the full grid
-                # and that the splitting onto subgrids is only done once, automatically,
-                # and without involving calls to `from_data`
                 msg = "Cannot create MPI subgrid BC from data"
                 raise ValueError(msg)
 
@@ -283,7 +243,6 @@ class BoundariesList(BoundariesBase):
             return data
 
         if isinstance(data, BoundariesBase):
-            # data seems to be given as another base class, which indicates problems
             msg = (
                 "Can only use type `BoundariesList`. Use `BoundariesBase.from_data` "
                 "for more general data."
@@ -291,10 +250,8 @@ class BoundariesList(BoundariesBase):
             raise TypeError(msg)
 
         if isinstance(data, str):
-            # a string implies the same boundary condition for all axes
 
             if data.startswith("auto_periodic_"):
-                # initialize boundary condition that could be periodic
                 bc = data[len("auto_periodic_") :]
                 bcs = [
                     get_boundary_axis(grid, i, "periodic" if per else bc, rank=rank)
@@ -302,33 +259,27 @@ class BoundariesList(BoundariesBase):
                 ]
 
             else:
-                # assume the same boundary condition for all axes
                 bcs = [
                     get_boundary_axis(grid, i, data, rank=rank)
                     for i in range(grid.num_axes)
                 ]
 
         elif isinstance(data, dict):
-            # dictionaries can either specify boundary conditions for separate sides or
-            # they can specify a single boundary condition that is used on all sides
 
             bcs = cls._parse_from_dict(data, grid=grid, rank=rank)
 
         elif config["boundaries.accept_lists"] and hasattr(data, "__len__"):
-            # sequences have been deprecated on 2024-11-23
             warnings.warn(
                 "Deprecated format for boundary conditions. " + cls.get_help(),
                 DeprecationWarning,
                 stacklevel=2,
             )
             if len(data) == grid.num_axes:
-                # assume that data is given for each boundary
                 bcs = [
                     get_boundary_axis(grid, i, boundary, rank=rank)
                     for i, boundary in enumerate(data)
                 ]
             elif grid.num_axes == 1 and len(data) == 2:
-                # special case where the two sides can be specified directly
                 bcs = [get_boundary_axis(grid, 0, data, rank=rank)]
             else:
                 raise BCDataError(
@@ -337,7 +288,6 @@ class BoundariesList(BoundariesBase):
                 )
 
         else:
-            # unknown format
             raise BCDataError(
                 f"Unsupported boundary format: `{data}`. " + cls.get_help()
             )
@@ -390,9 +340,7 @@ class BoundariesList(BoundariesBase):
 
     @property
     def periodic(self) -> list[bool]:
-        """:class:`~numpy.ndarray`: a boolean array indicating which dimensions are
-        periodic according to the boundary conditions."""
-        return self.grid.periodic
+        pass
 
     def __getitem__(self, index):
         """Extract specific boundary conditions.
@@ -404,13 +352,11 @@ class BoundariesList(BoundariesBase):
                 boundary whose conditions will then be returned
         """
         if isinstance(index, str):
-            # assume that the index is a known identifier
             if index in self.grid.axes:
                 return self._axes[self.grid.axes.index(index)]
             axis, upper = self.grid._get_boundary_index(index)
             return self._axes[axis][upper]
 
-        # handle all other cases, in particular integer indices
         return self._axes[index]
 
     def __setitem__(self, index, data) -> None:
@@ -425,7 +371,6 @@ class BoundariesList(BoundariesBase):
                 Data describing the boundary conditions for this axis or side
         """
         if isinstance(index, str):
-            # assume that the index is a known identifier
             if index in self.grid.axes:
                 axis = self.grid.axes.index(index)
                 self._axes[axis] = get_boundary_axis(
@@ -436,24 +381,10 @@ class BoundariesList(BoundariesBase):
                 self._axes[axis][upper] = data
 
         else:
-            # handle all other cases, in particular integer indices
             self._axes[index] = data
 
     def get_mathematical_representation(self, field_name: str = "C") -> str:
-        """Return mathematical representation of the boundary condition.
-
-        Args:
-            field_name (str): Name of the field to use in the representation
-        """
-        result: list[str] = []
-        try:
-            for b in self._axes:
-                result.extend(b.get_mathematical_representation(field_name))
-        except NotImplementedError:
-            axis_name = self.grid.axes[b.axis]
-            result.append(f"Representation not implemented for axis {axis_name}")
-
-        return "\n".join(result)
+        pass
 
     def set_ghost_cells(
         self, data_full: NumericArray, *, set_corners: bool = False, args=None
@@ -476,17 +407,14 @@ class BoundariesList(BoundariesBase):
             d = data_full  # abbreviation
             nxt = [1, -2]  # maps 0 to 1 and -1 to -2 to obtain neighboring cells
             if self.grid.num_axes == 2:
-                # iterate all corners
                 for i, j in itertools.product([0, -1], [0, -1]):
                     d[..., i, j] = (d[..., nxt[i], j] + d[..., i, nxt[j]]) / 2
 
             elif self.grid.num_axes == 3:
-                # iterate all edges
                 for i, j in itertools.product([0, -1], [0, -1]):
                     d[..., :, i, j] = (+d[..., :, nxt[i], j] + d[..., :, i, nxt[j]]) / 2
                     d[..., i, :, j] = (+d[..., nxt[i], :, j] + d[..., i, :, nxt[j]]) / 2
                     d[..., i, j, :] = (+d[..., nxt[i], j, :] + d[..., i, nxt[j], :]) / 2
-                # iterate all corners
                 for i, j, k in itertools.product(*[[0, -1]] * 3):
                     d[..., i, j, k] = (
                         d[..., nxt[i], j, k]
@@ -502,27 +430,6 @@ class BoundariesList(BoundariesBase):
 
 
 class BoundariesSetter(BoundariesBase):
-    """Represents a function that sets ghost cells to determine boundary conditions.
-
-    The function must have accept a :class:`~numpy.ndarray`, which contains the full
-    field data including the ghost points, and a second, optional argument, which is a
-    dictionary containing additional parameters, like the current time point `t` in case
-    of a simulation.
-
-    Example:
-        Here is an example for a simple boundary setter, which sets specific boundary
-        conditions in the x-direction and periodic conditions in the y-direction of a
-        grid with two axes. Note that this boundary condition will not work for grids
-        with other number of axes and no additional checks are performed.
-
-        .. code-block:: python
-
-            def setter(data, args=None):
-                data[0, :] = data[1, :]  # Vanishing derivative at left side
-                data[-1, :] = 2 - data[-2, :]  # Fixed value `1` at right side
-                data[:, 0] = data[:, -2]  # Periodic BC at top
-                data[:, -1] = data[:, 1]  # Periodic BC at bottom
-    """
 
     def __init__(self, setter: GhostCellSetter, grid: GridBase, rank: int = 0):
         self._setter = setter
@@ -545,9 +452,7 @@ class BoundariesSetter(BoundariesBase):
             **kwargs:
                 Additional keyword arguments (unused)
         """
-        # check whether this is already the correct class
         if isinstance(data, BoundariesSetter):
-            # boundaries are already in the correct format
             return data
 
         if isinstance(data, BoundariesBase):
@@ -575,20 +480,4 @@ class BoundariesSetter(BoundariesBase):
 def set_default_bc(
     bc_data: BoundariesData | None, default: BoundaryData
 ) -> BoundariesData:
-    """Set a default boundary condition.
-
-    Args:
-        bc_data (str or list or tuple or dict or callable):
-            User-supplied data specifying boundary conditions
-        default:
-            Default condition that should be imposed where user conditions are not given
-
-    Returns:
-        Modified `bc_data` with added defaults
-    """
-    if bc_data is None:
-        bc_data = default
-    elif isinstance(bc_data, dict) and not _is_local_bc_data(bc_data):
-        # set default when boundary conditions for axes are specified
-        bc_data.setdefault("*", default)
-    return bc_data
+    pass

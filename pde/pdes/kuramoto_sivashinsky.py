@@ -1,7 +1,3 @@
-"""The Kuramoto-Sivashinsky equation.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -23,18 +19,6 @@ if TYPE_CHECKING:
 
 
 class KuramotoSivashinskyPDE(SDEBase):
-    r"""The Kuramoto-Sivashinsky equation.
-
-    The mathematical definition is
-
-    .. math::
-        \partial_t u = -\nu \nabla^4 u  - \nabla^2 u -
-            \frac{1}{2} \left(\nabla u\right)^2  + \eta(\boldsymbol r, t)
-
-    where :math:`u` is the height of the interface in Monge parameterization. The
-    dynamics are governed by the parameter :math:`\nu`, while :math:`\eta` is Gaussian
-    white noise, whose strength is controlled by the `noise` argument.
-    """
 
     explicit_time_dependence = False
     default_bc = "auto_periodic_neumann"
@@ -79,67 +63,16 @@ class KuramotoSivashinskyPDE(SDEBase):
 
     @property
     def expression(self) -> str:
-        """str: the expression of the right hand side of this PDE"""
-        expr = f"c + {expr_prod(self.nu, '∇²c')}"
-        return f"-∇²({expr}) - 0.5 * |∇c|²"
+        pass
 
     def evolution_rate(  # type: ignore
         self,
         state: ScalarField,
         t: float = 0,
     ) -> ScalarField:
-        """Evaluate the right hand side of the PDE.
-
-        Args:
-            state (:class:`~pde.fields.ScalarField`):
-                The scalar field describing the concentration distribution
-            t (float):
-                The current time point
-
-        Returns:
-            :class:`~pde.fields.ScalarField`:
-            Scalar field describing the evolution rate of the PDE
-        """
-        if not isinstance(state, ScalarField):
-            msg = "`state` must be ScalarField"
-            raise TypeError(msg)
-        state_lap = state.laplace(bc=self.bc, args={"t": t})
-        result = (
-            -self.nu * state_lap.laplace(bc=self.bc_lap, args={"t": t})
-            - state_lap
-            - 0.5 * state.gradient_squared(bc=self.bc, args={"t": t})
-        )
-        result.label = "evolution rate"
-        return result  # type: ignore
+        pass
 
     def make_evolution_rate(
         self, state: ScalarField, backend: BackendBase
     ) -> Callable[[TNativeArray, float], TNativeArray]:
-        """Create a compiled function evaluating the right hand side of the PDE.
-
-        Args:
-            state (:class:`~pde.fields.ScalarField`):
-                An example for the state defining the grid and data types
-            backend (str or :class:`~pde.backends.base.BackendBase`):
-                The backend used for numerical operations
-
-        Returns:
-            A function with signature `(state_data, t)`, which can be called with an
-            instance of the state data and time to obtain the associated evolution rate.
-        """
-        nu_value = self.nu
-        args: dict[str, Any] = {"backend": backend, "dtype": state.dtype}
-        laplace = state.grid.make_operator(operator="laplace", bc=self.bc, **args)
-        laplace2 = state.grid.make_operator(operator="laplace", bc=self.bc_lap, **args)
-        gradient_sq = state.grid.make_operator(
-            operator="gradient_squared", bc=self.bc, **args
-        )
-
-        def pde_rhs(state_data, t=0):
-            """Evaluate right hand side of PDE."""
-            result = -laplace(state_data, args={"t": t})
-            result += nu_value * laplace2(result, args={"t": t})
-            result -= 0.5 * gradient_sq(state_data, args={"t": t})
-            return result
-
-        return pde_rhs
+        pass

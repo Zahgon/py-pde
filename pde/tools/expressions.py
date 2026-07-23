@@ -1,19 +1,3 @@
-"""Handling mathematical expressions with sympy.
-
-This module provides classes representing expressions that can be provided as
-human-readable strings and are converted to :mod:`numpy` and :mod:`numba`
-representations using :mod:`sympy`.
-
-.. autosummary::
-   :nosignatures:
-
-   parse_number
-   ScalarExpression
-   TensorExpression
-   evaluate
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -86,8 +70,6 @@ def parse_number(
     return value
 
 
-# special functions that we want to support in expressions but that are not defined by
-# sympy version 1.6 or have a different signature than expected by numba/numpy
 SPECIAL_FUNCTIONS: dict[str, Callable] = {
     "Heaviside": np.heaviside,
     "hypot": np.hypot,
@@ -114,12 +96,8 @@ def parse_expr_guarded(expression: str, symbols=None, functions=None) -> basic.B
     Returns:
         :class:`sympy.core.basic.Basic`: The sympy expression
     """
-    # parse the expression using sympy
     from sympy.parsing import sympy_parser
 
-    # collect all symbols that are likely present and should thus be interpreted as
-    # symbols by sympy. If we omit defining `local_dict`, many expressions will be
-    # parsed as objects inherent to sympy, which breaks our expressions.
     local_dict = {}
 
     def fill_locals(element, sympy_cls):
@@ -140,9 +118,6 @@ def parse_expr_guarded(expression: str, symbols=None, functions=None) -> basic.B
 
     expr = sympy_parser.parse_expr(expression, local_dict=local_dict)
 
-    # replace lower-case heaviside (which would translate to numpy function) by
-    # upper-case Heaviside, which is directly recognized by sympy. Down the line, this
-    # allows easier handling of special cases
     def substitute(expr):
         """Helper function substituting expressions.
 
@@ -160,7 +135,6 @@ ExpressionType = Union[float, str, NumericArray, basic.Basic, "ExpressionBase"]
 
 
 class ExpressionBase(metaclass=ABCMeta):
-    """Abstract base class for handling expressions."""
 
     _logger: logging.Logger
 
@@ -205,14 +179,12 @@ class ExpressionBase(metaclass=ABCMeta):
         try:
             self._sympy_expr = sympy.simplify(expression)
         except TypeError:
-            # work-around for sympy bug (github.com/sympy/sympy/issues/19829)
             self._sympy_expr = expression
         if repl is not None:
             self._sympy_expr = self._sympy_expr.subs(repl)
         self.user_funcs = {} if user_funcs is None else user_funcs
         self.consts = {} if consts is None else consts
 
-        # check consistency of the arguments
         self._check_signature(signature)
         for name, value in self.consts.items():
             if isinstance(value, FieldBase):
@@ -229,7 +201,6 @@ class ExpressionBase(metaclass=ABCMeta):
             **kwargs: Keyword arguments passed to parent class
         """
         super().__init_subclass__(**kwargs)
-        # create logger for this specific field class
         cls._logger = _base_logger.getChild(cls.__qualname__)
 
     def __repr__(self):
@@ -243,15 +214,12 @@ class ExpressionBase(metaclass=ABCMeta):
         """
         if not isinstance(other, self.__class__):
             return NotImplemented
-        # compare what the expressions depend on
         if set(self.vars) != set(other.vars):
             return False
 
-        # compare the auxiliary data
         if self.user_funcs != other.user_funcs or self.consts != other.consts:
             return False
 
-        # compare the expressions themselves by checking their difference
         difference = sympy.simplify(self._sympy_expr - other._sympy_expr)
         if isinstance(self._sympy_expr, sympy.NDimArray):
             return difference == sympy.Array(np.zeros(self._sympy_expr.shape, int))
@@ -259,15 +227,11 @@ class ExpressionBase(metaclass=ABCMeta):
 
     @property
     def _free_symbols(self) -> set:
-        """Return symbols that appear in the expression and are not in self.consts."""
-        return {
-            sym for sym in self._sympy_expr.free_symbols if sym.name not in self.consts
-        }
+        pass
 
     @property
     def constant(self) -> bool:
-        """bool: whether the expression is a constant"""
-        return len(self._free_symbols) == 0
+        pass
 
     @property
     def complex(self) -> bool:
@@ -280,65 +244,11 @@ class ExpressionBase(metaclass=ABCMeta):
         """tuple: the shape of the tensor"""
 
     def _check_signature(self, signature: Sequence[str | list[str]] | None = None):
-        """Validate the variables of the expression against the signature.
-
-        Args:
-            signature: The expected signature to validate against
-        """
-        # get arguments of the expressions
-        if self.constant:
-            # constant expression do not depend on any variables
-            args: set[str] = set()
-            if signature is None:
-                signature = []
-
-        else:
-            # general expressions might have a variable
-            args = {str(s).split("[")[0] for s in self._free_symbols}
-            if signature is None:
-                # create signature from arguments
-                signature = sorted(args)
-
-        self._logger.debug("Expression arguments: %s", args)
-
-        # check whether variables are in signature
-        self.vars: Any = []
-        found = set()
-        for sig in signature:
-            sig_list = [sig] if isinstance(sig, str) else sig
-
-            # use the first item as the variable name
-            arg_name = sig_list[0]
-            self.vars.append(arg_name)
-
-            # check whether this part of the signature is present
-            for arg in args:
-                if arg in sig_list:
-                    if arg != arg_name:  # synonym has been used
-                        old = sympy.symbols(arg)
-                        new = sympy.symbols(arg_name)
-                        self._sympy_expr = self._sympy_expr.subs(old, new)
-                        self._logger.info('Renamed variable "%s"->"%s"', old, new)
-                    found.add(arg)
-                    break
-
-        args = set(args) - found - set(self.consts)
-        if len(args) > 0:
-            msg = (
-                f"Arguments {args} were not defined in expression signature {signature}"
-            )
-            raise RuntimeError(msg)
+        pass
 
     @property
     def expression(self) -> str:
-        """str: the expression in string form"""
-        # turn numerical values into easily readable text
-        if isinstance(self._sympy_expr, sympy.NDimArray):
-            expr = self._sympy_expr.applyfunc(lambda x: x.evalf(chop=True))
-        else:
-            expr = self._sympy_expr.evalf(chop=True)
-
-        return str(expr.xreplace({n: float(n) for n in expr.atoms(sympy.Float)}))
+        pass
 
     @property
     def rank(self) -> int:
@@ -381,7 +291,6 @@ class ExpressionBase(metaclass=ABCMeta):
             function: the function
         """
         from ..backends import get_backend
-        # TODO add caching
 
         return get_backend(backend).make_expression_function(
             self, single_arg=single_arg, user_funcs=user_funcs
@@ -393,35 +302,11 @@ class ExpressionBase(metaclass=ABCMeta):
         user_funcs: dict[str, Callable] | None = None,
         prepare_compilation: bool = False,
     ) -> Callable[..., NumberOrArray]:
-        """Return function evaluating expression.
-
-        Args:
-            single_arg (bool):
-                Determines whether the returned function accepts all variables
-                in a single argument as an array or whether all variables need
-                to be supplied separately
-            user_funcs (dict):
-                Additional functions that can be used in the expression
-            prepare_compilation (bool):
-                Determines whether user functions compiled with numba
-
-        Returns:
-            function: the function
-        """
-        # deprecated since 2025-12-06
-        warnings.warn(
-            "`_get_function` is deprecated. Use `get_function` instead.", stacklevel=2
-        )
-        if prepare_compilation:
-            return self.get_function(
-                "numba", single_arg=single_arg, user_funcs=user_funcs
-            )
-        return self.get_function("numpy", single_arg=single_arg, user_funcs=user_funcs)
+        pass
 
     @cached_method()
     def _get_function_cached(self) -> Callable[..., NumberOrArray]:
-        """Return a cached version of the function evaluating expression."""
-        return self.get_function(backend="numpy", single_arg=False)
+        pass
 
     def __call__(self, *args, **kwargs) -> NumberOrArray:
         """Return the value of the expression for the given values.
@@ -434,25 +319,10 @@ class ExpressionBase(metaclass=ABCMeta):
 
     @cached_method()
     def get_compiled(self, single_arg: bool = False) -> Callable[..., NumberOrArray]:
-        """Return numba function evaluating expression.
-
-        Args:
-            single_arg (bool):
-                Determines whether the function takes all variables in a single argument
-                as an array or whether all variables need to be supplied separately.
-
-        Returns:
-            function: the compiled function
-        """
-        # deprecated since 2025-12-06
-        warnings.warn(
-            "`get_compiled` is deprecated. Use `get_function` instead.", stacklevel=2
-        )
-        return self.get_function("numba", single_arg=single_arg)
+        pass
 
 
 class ScalarExpression(ExpressionBase):
-    """Describes a mathematical expression of a scalar quantity."""
 
     shape: tuple[int, ...] = ()
 
@@ -501,9 +371,7 @@ class ScalarExpression(ExpressionBase):
         """
         self.allow_indexed = allow_indexed
 
-        # parse the expression
         if isinstance(expression, ScalarExpression):
-            # copy constructor
             sympy_expr = copy.copy(expression._sympy_expr)
             if signature is None:
                 signature = expression.vars
@@ -520,19 +388,16 @@ class ScalarExpression(ExpressionBase):
                 consts.update(expression.consts)
 
         elif callable(expression):
-            # expression is some other callable -> not allowed anymore
             msg = "Expression must be a string and not a function"
             raise TypeError(msg)
 
         elif isinstance(expression, numbers.Number):
-            # expression is a simple number
             if np.iscomplex(expression):  # type: ignore
                 sympy_expr = sympy.sympify(expression)
             else:
                 sympy_expr = sympy.Float(expression)
 
         elif bool(expression):
-            # parse expression as a string
             expression = self._prepare_expression(str(expression))
             sympy_expr = parse_expr_guarded(
                 expression,
@@ -541,7 +406,6 @@ class ScalarExpression(ExpressionBase):
             )
 
         else:
-            # expression is empty, False or None => set it to zero
             sympy_expr = sympy.Float(0)
 
         super().__init__(
@@ -554,36 +418,15 @@ class ScalarExpression(ExpressionBase):
 
     def copy(self) -> ScalarExpression:
         """Return a copy of the current expression."""
-        # __init__ copies all relevant attributes
         return self.__class__(self)
 
     @property
     def value(self) -> Number:
-        """float: the value for a constant expression"""
-        if self.constant:
-            try:
-                # try simply evaluating the expression as a number
-                value = number(self._sympy_expr.evalf())
-
-            except TypeError:
-                # This can fail if user_funcs are supplied, which would not be replaced
-                # in the numeric implementation above. We thus also try to call the
-                # expression without any arguments
-                value = number(self())  # type: ignore
-                # Note that this may fail when the expression is actually constant, but
-                # has a signature that forces it to depend on some arguments. However,
-                # we feel this situation should not be very common, so we do not (yet)
-                # deal with it.
-
-            return value
-
-        msg = "Only constant expressions have a defined value"
-        raise TypeError(msg)
+        pass
 
     @property
     def is_zero(self) -> bool:
-        """bool: returns whether the expression is zero"""
-        return self.constant and self.value == 0
+        pass
 
     def __bool__(self) -> bool:
         """Tests whether the expression is nonzero."""
@@ -595,86 +438,20 @@ class ScalarExpression(ExpressionBase):
         return super().__eq__(other) and self.allow_indexed == other.allow_indexed
 
     def _prepare_expression(self, expression: str) -> str:
-        """Replace indexed variables, if allowed.
-
-        Args:
-            expression (str):
-                An expression string that might contain variables that are indexed using
-                square brackets. If this is the case, they are rewritten using the
-                sympy object `IndexedBase`.
-        """
-        if self.allow_indexed:
-            return re.sub(r"(\w+)(\[\w+\])", r"IndexedBase(\1)\2", expression)
-        return expression
+        pass
 
     def _var_indexed(self, var: str) -> bool:
-        """Checks whether the variable `var` is used in an indexed form.
-
-        Args:
-            var (str): The variable name to check
-        """
-        from sympy.tensor.indexed import Indexed
-
-        return any(
-            isinstance(s, Indexed) and s.base.name == var for s in self._free_symbols
-        )
+        pass
 
     def differentiate(self, var: str) -> ScalarExpression:
-        """Return the expression differentiated with respect to var.
-
-        Args:
-            var (str): The variable to differentiate with respect to
-        """
-        if self.constant:
-            # return empty expression
-            return ScalarExpression(
-                expression=0, signature=self.vars, allow_indexed=self.allow_indexed
-            )
-        if self.allow_indexed and self._var_indexed(var):
-            msg = "Cannot differentiate with respect to vector"
-            raise NotImplementedError(msg)
-
-        # turn variable into sympy object and treat an indexed variable separately
-        var_expr = self._prepare_expression(var)
-        if "[" in var:
-            from sympy.parsing import sympy_parser
-
-            var_symbol = sympy_parser.parse_expr(var_expr)
-        else:
-            var_symbol = sympy.Symbol(var_expr)
-
-        return ScalarExpression(
-            self._sympy_expr.diff(var_symbol),
-            signature=self.vars,
-            allow_indexed=self.allow_indexed,
-            user_funcs=self.user_funcs,
-            consts=self.consts,
-        )
+        pass
 
     @cached_property()
     def derivatives(self) -> TensorExpression:
-        """Differentiate the expression with respect to all variables."""
-        if self.constant:
-            # return empty expression
-            dim = len(self.vars)
-            expression = sympy.Array(np.zeros(dim), shape=(dim,))
-            return TensorExpression(expression=expression, signature=self.vars)
-
-        if self.allow_indexed and any(self._var_indexed(var) for var in self.vars):
-            msg = "Cannot calculate gradient for expressions with indexed variables"
-            raise RuntimeError(msg)
-
-        grad = sympy.Array([self._sympy_expr.diff(sympy.Symbol(v)) for v in self.vars])
-        return TensorExpression(
-            sympy.simplify(grad),
-            signature=self.vars,
-            user_funcs=self.user_funcs,
-            consts=self.consts,
-        )
+        pass
 
 
 class TensorExpression(ExpressionBase):
-    """Describes a mathematical expression of a tensorial quantity."""
 
     @fill_in_docstring
     def __init__(
@@ -717,9 +494,7 @@ class TensorExpression(ExpressionBase):
         """
         from sympy.tensor.array.ndim_array import ImmutableNDimArray
 
-        # parse the expression
         if isinstance(expression, TensorExpression):
-            # copy constructor
             sympy_expr = copy.copy(expression._sympy_expr)
             if user_funcs is None:
                 user_funcs = expression.user_funcs
@@ -731,15 +506,12 @@ class TensorExpression(ExpressionBase):
                 consts.update(expression.consts)
 
         elif isinstance(expression, (np.ndarray, list, tuple)):
-            # expression is a constant array
             sympy_expr = sympy.Array(sympy.sympify(expression))
 
         elif isinstance(expression, ImmutableNDimArray):
-            # expression is an array of sympy expressions
             sympy_expr = expression
 
         else:
-            # parse expression as a string
             sympy_expr_raw = parse_expr_guarded(
                 str(expression),
                 symbols=[signature, consts, explicit_symbols],
@@ -757,13 +529,12 @@ class TensorExpression(ExpressionBase):
 
     def __repr__(self):
         if self.shape == (0,):
-            # work-around for sympy bug (github.com/sympy/sympy/issues/19829)
             return f'{self.__class__.__name__}("[]", signature={self.vars})'
         return super().__repr__()
 
     @property
     def shape(self) -> tuple[int, ...]:
-        return self._sympy_expr.shape  # type: ignore
+        pass
 
     @property
     def rank(self) -> int:
@@ -788,78 +559,19 @@ class TensorExpression(ExpressionBase):
 
     @property
     def value(self):
-        """The value for a constant expression."""
-        if self.constant:
-            try:
-                # try simply evaluating the expression as a number
-                value = number_array(self._sympy_expr.tolist())
-
-            except TypeError:
-                # This can fail if user_funcs are supplied, which would not be replaced
-                # in the numeric implementation above. We thus also try to call the
-                # expression without any arguments
-                value = number_array(self())
-                # Note that this may fail when the expression is actually constant, but
-                # has a signature that forces it to depend on some arguments. However,
-                # we feel this situation should not be very common, so we do not (yet)
-                # deal with it.
-
-            return value
-
-        msg = "Only constant expressions have a defined value"
-        raise TypeError(msg)
+        pass
 
     def differentiate(self, var: str) -> TensorExpression:
-        """Return the expression differentiated with respect to var.
-
-        Args:
-            var (str): The variable to differentiate with respect to
-        """
-        if self.constant:
-            derivative = np.zeros(self.shape)
-        else:
-            derivative = self._sympy_expr.diff(sympy.Symbol(var))
-        return TensorExpression(
-            derivative, self.vars, user_funcs=self.user_funcs, consts=self.consts
-        )
+        pass
 
     @cached_property()
     def derivatives(self) -> TensorExpression:
-        """Differentiate the expression with respect to all variables."""
-        shape = (len(self.vars), *self.shape)
-
-        if self.constant:
-            # return empty expression
-            derivatives = sympy.Array(np.zeros(shape), shape)
-        else:
-            # perform the derivatives with respect to all variables
-            dx = sympy.Array([sympy.Symbol(s) for s in self.vars])
-            derivatives = sympy.derive_by_array(self._sympy_expr, dx)
-
-        return TensorExpression(
-            derivatives, self.vars, user_funcs=self.user_funcs, consts=self.consts
-        )
+        pass
 
     def get_compiled_array(
         self, single_arg: bool = True
     ) -> Callable[[NumericArray, NumericArray | None], NumericArray]:
-        """Compile the tensor expression such that a numpy array is returned.
-
-        Args:
-            single_arg (bool):
-                Whether the compiled function expects all arguments as a single array
-                or whether they are supplied individually.
-        """
-        from ..backends.numba import numba_backend
-
-        # deprecated since 2025-12-06
-        warnings.warn(
-            "`get_compiled_array` is deprecated. Use `_make_expression_array` of the "
-            "respective backend instead.",
-            stacklevel=2,
-        )
-
-        return numba_backend._make_expression_array(self, single_arg=single_arg)
+        pass
 
 
 @fill_in_docstring
@@ -924,14 +636,11 @@ def evaluate(
     from ..backends import get_backend
     from ..fields import VectorField
 
-    # load the backend object
     backend = get_backend(backend)
 
-    # validate input
     if consts is None:
         consts = {}
 
-    # get keys and values from input
     if isinstance(fields, FieldCollection):
         fields_keys = fields.labels
         fields_values = fields.fields
@@ -945,17 +654,14 @@ def evaluate(
         msg = "`fields` must be dict or FieldCollection"
         raise TypeError(msg)
 
-    # turn the expression strings into sympy expressions
     expr = ScalarExpression(expression, user_funcs=user_funcs, consts=consts)
 
-    # determine undefined functions in the expression
     operators = {
         func.__class__.__name__
         for func in expr._sympy_expr.atoms(AppliedUndef)
         if func.__class__.__name__ not in expr.user_funcs
     }
 
-    # setup boundary conditions
     if bc_ops is None:
         bcs: dict[str, Any] = {"*": bc}
     else:
@@ -964,7 +670,6 @@ def evaluate(
             _base_logger.warning("Found default BCs in `bcs` and `bc_ops`")
         bcs["*"] = bc  # append default boundary conditions
 
-    # check whether all fields have the same grid
     grid: GridBase | None = None
     for field in fields_values:
         if grid is None:
@@ -975,29 +680,22 @@ def evaluate(
         msg = "No fields given"
         raise ValueError(msg)
 
-    # prepare the differential operators
 
-    # check whether PDE has variables with same names as grid axes
     name_overlap = set(fields_keys) & set(grid.axes)
     if name_overlap:
         msg = f"Coordinate {name_overlap} cannot be used as field name"
         raise ValueError(msg)
 
-    # obtain the (differential) operators
     bcs_used = set()
     ops: dict[str, Callable] = {}
     for func in operators:
         if func == "dot" or func == "inner":
-            # add dot product between two vector fields. This can for instance
-            # appear when two gradients of scalar fields need to be multiplied
             ops[func] = VectorField(grid).make_dot_operator(backend=backend)
 
         elif func == "outer":
-            # generate an operator that calculates an outer product
             ops[func] = VectorField(grid).make_outer_prod_operator(backend=backend)
 
         else:
-            # determine boundary conditions for this operator and variable
             for bc_key, bc in bcs.items():
                 if bc_key == func or bc_key == "*":  # found a matching condition
                     bcs_used.add(bc_key)  # mark it as being used
@@ -1008,50 +706,35 @@ def evaluate(
                 )
                 raise RuntimeError(msg)
 
-            # Tell the user what BC we chose for a given operator
             _base_logger.info("Using BC `%s` for operator `%s` in expression", bc, func)
 
-            # create the function evaluating the operator
             op_backend = "numba" if backend.implementation == "numpy" else backend
             try:
                 ops[func] = grid.make_operator(func, bc=bc, backend=op_backend)
             except BCDataError:
-                # wrong data was supplied for the boundary condition
                 raise
             except ValueError:
-                # any other exception should signal that the operator is not defined, so
-                # we (almost) silently assume that sympy defines the operator
                 _base_logger.info(
                     "Assuming that sympy knows undefined operator `%s`", func
                 )
 
-    # check whether there are boundary conditions that have not been used
     bcs_left = set(bcs.keys()) - bcs_used - {"*:*", "*"}
     if bcs_left:
         _base_logger.warning("Unused BCs: %s", sorted(bcs_left))
 
-    # Obtain the function to calculate the right hand side. Note that the "none" is
-    # necessary since we defined our signature consistent with that of operators, where
-    # the None indicates that we do not supply an output array to store results.
     signature = (*tuple(fields_keys), "none", "bc_args")
 
-    # check whether this function depends on additional input
     if any(expr.depends_on(c) for c in grid.axes):
-        # expression has a spatial dependence, too
 
-        # extend the signature
         signature += tuple(grid.axes)
-        # inject the spatial coordinates into the expression for the rhs
         extra_args = tuple(
             backend.numpy_to_native(grid.cell_coords[..., i])
             for i in range(grid.num_axes)
         )
 
     else:
-        # expression only depends on the actual variables
         extra_args = ()
 
-    # check whether all variables are accounted for
     extra_vars = set(expr.vars) - set(signature)
     if extra_vars:
         extra_vars_str = ", ".join(sorted(extra_vars))
@@ -1061,25 +744,18 @@ def evaluate(
 
     _base_logger.info("Expression has signature %s", signature)
 
-    # extract input field data and calculate result
     field_data = [backend.numpy_to_native(field.data) for field in fields_values]
 
-    # calculate the result of the expression
     func = expr.get_function(single_arg=False, user_funcs=ops, backend=backend)
     if backend.implementation == "numba":
         from numba import types
         from numba.typed import Dict as NumbaDict
 
-        # args for differential operators
         bc_args = NumbaDict.empty(key_type=types.string, value_type=types.double)
     else:
         bc_args = {}
-    # In the following call, the `None` is required by the signature we choose. It
-    # essentially indicates that we do not supply an output array, consistent with the
-    # definition of operators.
     result_data: NumericArray = func(*field_data, None, bc_args, *extra_args)  # type: ignore
 
-    # turn result into a proper field
     result_data = backend.native_to_numpy(result_data)
     if np.isscalar(result_data) or result_data.shape == ():
         result_data = np.broadcast_to(result_data, grid.shape)

@@ -1,20 +1,3 @@
-"""Handles configuration variables of the package.
-
-.. autosummary::
-   :nosignatures:
-
-   Parameter
-   Config
-   get_package_versions
-   parse_version_str
-   check_package_version
-   packages_from_requirements
-   get_ffmpeg_version
-   is_hpc_environment
-   environment
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -41,14 +24,14 @@ ParameterTypes = str | float | int | bool | None
 
 
 class _DEFAULT_TYPE:
-    """Sentinel type indicating that the default value should be inferred."""
+    pass
 
 
 _DEFAULT = _DEFAULT_TYPE()  # signals that the default value should be used
 
 
 class _OMITTED_TYPE:
-    """Sentinel type indicating that an argument was not supplied."""
+    pass
 
 
 _OMITTED = _OMITTED_TYPE()  # signals that the default value should be used
@@ -56,23 +39,6 @@ _OMITTED = _OMITTED_TYPE()  # signals that the default value should be used
 
 @dataclass
 class Parameter:
-    """Class representing a single parameter.
-
-    Args:
-        value:
-            The current value of the parameter.
-        default_value:
-            The fallback value used when the parameter is reset. If omitted, the
-            current value is used.
-        cls:
-            Type used to convert assigned values.
-        description:
-            Human-readable explanation of the parameter.
-        hidden:
-            Flag indicating whether the parameter should be hidden in summaries.
-        extra:
-            Optional metadata stored alongside the parameter.
-    """
 
     value: ParameterTypes
     _: KW_ONLY
@@ -88,7 +54,6 @@ class Parameter:
         The method fills in omitted constructor arguments and ensures that
         :attr:`extra` is always a dictionary.
         """
-        # determine a suitable default value for the parameter
         if self.default_value is _OMITTED:
             self.default_value = None if self.value is _DEFAULT else self.value
         if self.cls is _OMITTED:
@@ -98,52 +63,16 @@ class Parameter:
                 self.cls = float
             else:
                 self.cls = type(self.default_value)
-        # determine a suitable type for the parameter
         if self.extra is None:
             self.extra = {}
-        #     if extra is None else extra
 
     def convert(
         self, value: ParameterTypes | _OMITTED_TYPE = _OMITTED
     ) -> ParameterTypes:
-        """Converts a `value` into the correct type for this parameter. If `value` is
-        not given, the current value is converted.
-
-        Note that this does not make a copy of the values, which could lead to
-        unexpected effects where the default value is changed by an instance.
-
-        Args:
-            value: The value to convert
-
-        Returns:
-            The converted value, which is of type `self.cls`
-        """
-        if value is _OMITTED:
-            value = self.value
-        assert not isinstance(value, _OMITTED_TYPE)
-
-        if self.cls is _OMITTED:
-            if self.default_value is None:
-                self.cls = object
-            elif isinstance(self.default_value, int):
-                self.cls = float  # assume that numbers can in principle be floats
-            else:
-                self.cls = type(self.value)
-
-        if self.cls is object:
-            return value
-        try:
-            return self.cls(value)  # type: ignore
-        except ValueError as err:
-            msg = f"Could not convert {value!r} to {self.cls!r} for parameter."
-            raise ValueError(msg) from err
+        pass
 
     def reset(self) -> None:
-        """Reset parameter to default value."""
-        if isinstance(self.default_value, _OMITTED_TYPE):
-            msg = "Default value is not set"
-            raise RuntimeError(msg)  # noqa: TRY004
-        self.value = self.default_value
+        pass
 
 
 ConfigValue = Union["Config", Parameter]
@@ -151,7 +80,6 @@ ConfigLike = Union[MutableMapping[str, Any], "Config"]
 
 
 class Modes(Enum):
-    """Access modes controlling how configuration entries can be modified."""
 
     INSERT = "insert"
     UPDATE = "update"
@@ -160,13 +88,6 @@ class Modes(Enum):
 
 @dataclass
 class ConfigMode:
-    """Mutable object storing the current configuration mode.
-
-    Args:
-        mode:
-            Initial mode controlling whether items can be inserted, updated, or
-            modified at all.
-    """
 
     node: Modes = Modes.UPDATE
     leaf: Modes = Modes.INSERT
@@ -226,11 +147,10 @@ class ConfigMode:
 
 
 class AccessError(RuntimeError):
-    """Raised when a configuration change violates the active access mode."""
+    pass
 
 
 class _ConfigDataDict(dict):
-    """Dictionary enforcing write-access restrictions through a shared mode object."""
 
     _mode: ConfigMode
 
@@ -244,53 +164,10 @@ class _ConfigDataDict(dict):
         self._mode = mode
 
     def _allow(self, cat: Literal["node", "leaf"], modes: Iterable[Modes]) -> bool:
-        """Check whether a write category is permitted under the current mode.
-
-        Args:
-            cat:
-                Category to validate. Must be either ``"node"`` or ``"leaf"``.
-            modes:
-                Set of allowed :class:`Modes` values.
-
-        Returns:
-            bool:
-                `True` if the category is currently in one of the allowed modes.
-
-        Raises:
-            ValueError:
-                If `cat` is not a recognized category.
-        """
-        if cat == "node":
-            mode = self._mode.node
-        elif cat == "leaf":
-            mode = self._mode.leaf
-        else:
-            raise ValueError
-        return mode in modes
+        pass
 
     def _convert_value(self, value: Any) -> Parameter | Config:
-        """Convert user input to a valid configuration value.
-
-        Args:
-            value:
-                Value supplied for a configuration entry.
-
-        Returns:
-            Parameter | Config:
-                Normalized configuration object representing `value`.
-        """
-        if isinstance(value, (Parameter, Config)):
-            return value
-        if isinstance(value, dict):
-            return Config(value, mode=self._mode)
-
-        if value is None:
-            cls = object
-        elif isinstance(value, int):
-            cls = float  # assume that numbers can in principle be floats
-        else:
-            cls = type(value)
-        return Parameter(default_value=value, cls=cls, value=value)
+        pass
 
     def __getitem__(self, key: str) -> Config | Parameter:
         """Returns an item using dictionary indexing syntax.
@@ -322,19 +199,15 @@ class _ConfigDataDict(dict):
                 If the active mode forbids the attempted insertion/update.
         """
         if isinstance(value, MutableMapping):
-            # deal with node
             if key in self:
                 msg = "Cannot update whole subtrees"
                 raise RuntimeError(msg)
-            # insert node
             if not self._allow("node", {Modes.INSERT}):
                 msg = f"Dictionary does not permit adding items for mode {self}"
                 raise AccessError(msg)
             super().__setitem__(key, self._convert_value(value))
 
-        # deal with leaf item
         elif key in self:
-            # update leaf
             if not self._allow("leaf", {Modes.UPDATE, Modes.INSERT}):
                 msg = f"Dictionary is locked and cannot be updated for mode {self}"
                 raise AccessError(msg)
@@ -343,7 +216,6 @@ class _ConfigDataDict(dict):
             else:
                 super().__getitem__(key).value = value
         else:
-            # insert leaf
             if not self._allow("leaf", {Modes.INSERT}):
                 msg = f"Dictionary does not permit adding items for mode {self}"
                 raise AccessError(msg)
@@ -383,13 +255,6 @@ class _ConfigDataDict(dict):
 
 
 class Config(NestedDict[Parameter]):
-    """Class handling general (nested) configurations.
-
-    Configurations are basically (nested) dictionaries with string keys that hold
-    :class:`Parameter` values, which contain a value with some extra information.
-    Moreover, configurations have a `mode` that controls whether the configuration is
-    writeable or not.
-    """
 
     _mode: ConfigMode
 
@@ -421,11 +286,9 @@ class Config(NestedDict[Parameter]):
         else:
             raise TypeError
 
-        # initialize empty configuration
         super().__init__()
 
         if items:
-            # temporarily allow inserting items to add items
             with self.changed_mode(node="insert", leaf="insert"):
                 if isinstance(items, Config):
                     self.replace_recursive(
@@ -437,8 +300,7 @@ class Config(NestedDict[Parameter]):
                     raise TypeError
 
     def _make_dict(self):
-        """Create the backing dictionary enforcing the current config mode."""
-        return _ConfigDataDict(mode=self.mode)
+        pass
 
     def _make_node(self) -> Self:
         """Create a child configuration node inheriting the current mode."""
@@ -446,20 +308,11 @@ class Config(NestedDict[Parameter]):
 
     @property
     def mode(self) -> ConfigMode:
-        """Current mutable mode descriptor shared across the whole config tree."""
-        return self._mode
+        pass
 
     @mode.setter
     def mode(self, mode: ConfigMode) -> None:
-        """Update the active configuration mode.
-
-        Args:
-            mode:
-                New mode controlling whether inserts, updates, or deletions are
-                permitted.
-        """
-        # keep the identify and rather update the values
-        self._mode._setstate(**mode._getstate())
+        pass
 
     @contextlib.contextmanager
     def changed_mode(self, **kwargs):
@@ -482,8 +335,7 @@ class Config(NestedDict[Parameter]):
             self.mode._setstate(**old_state)
 
     def _get_raw_item(self, key: str) -> Any:
-        """Retrieve an item without converting `Parameter` instances."""
-        return NestedDict.__getitem__(self, key)
+        pass
 
     def __getitem__(self, key: str):
         """Retrieve item `key`.
@@ -501,32 +353,7 @@ class Config(NestedDict[Parameter]):
     def replace_recursive(
         self, other: MutableMapping[str, Any], delete_extra: bool = False
     ) -> None:
-        """Recursively replaces data of the current instance by another mapping.
-
-        Args:
-            other (MutableMapping[str, Any]):
-                Mapping whose entries are will end up in this object.
-        """
-        if not isinstance(other, MutableMapping):
-            raise TypeError
-
-        # update all values from `other`
-        seen: set[str] = set()
-        for k, v in other.items():
-            if isinstance(v, MutableMapping):
-                new_node = self.create_node(k)
-                assert isinstance(new_node, Config)
-                new_node.replace_recursive(v, delete_extra=delete_extra)
-            elif k in self and not isinstance(v, Parameter):
-                self._get_raw_item(k).value = v
-            else:
-                self[k] = v
-            seen.add(k)
-
-        # delete all items that were not in the other mapping
-        if delete_extra:
-            for k in set(self.keys()) - seen:
-                del self[k]
+        pass
 
     def to_dict(self, flatten: bool = False, values: bool = False) -> dict[str, Any]:
         """Convert the configuration to a simple dictionary.
@@ -545,7 +372,6 @@ class Config(NestedDict[Parameter]):
             if values:
                 return {k: v.value for k, v in res.items()}
             return res
-        # return hierarchical dictionaries
         return {
             k: v.to_dict(values=values, flatten=False)
             if isinstance(v, Config)
@@ -597,16 +423,13 @@ class Config(NestedDict[Parameter]):
                 active.
         """
         old_data = self.to_dict(values=True)  # save old values
-        # update configuration with new values
         if values is not None:
             self.replace_recursive(values, delete_extra=False)
         self.replace_recursive(kwargs, delete_extra=False)
 
-        # return to caller to have the updated configuration
         try:
             yield
         finally:
-            # restore old configuration
             with self.changed_mode(node="insert", leaf="insert", delete=True):
                 self.replace_recursive(old_data, delete_extra=True)
 
@@ -614,7 +437,6 @@ class Config(NestedDict[Parameter]):
 config = Config({"backend": {}}, mode="update")
 
 with config.changed_mode(node="insert", leaf="insert"):
-    # define default parameter values
     config["operators.conservative_stencil"] = Parameter(
         value=True,
         cls=bool,
@@ -681,44 +503,11 @@ def get_package_versions(
 
 
 def parse_version_str(ver_str: str) -> list[int]:
-    """Helper function converting a version string into a list of integers.
-
-    Args:
-        ver_str (str): The version string to parse
-
-    Returns:
-        list[int]: List of version numbers as integers
-    """
-    result = []
-    for token in ver_str.split(".")[:3]:
-        with contextlib.suppress(ValueError):
-            result.append(int(token))
-    return result
+    pass
 
 
 def check_package_version(package_name: str, min_version: str):
-    """Checks whether a package has a sufficient version.
-
-    Args:
-        package_name (str): The name of the package to check
-        min_version (str): The minimum required version
-
-    Returns:
-        None: The function only emits warnings and does not return a value.
-    """
-
-    msg = f"`{package_name}` version {min_version} required for py-pde"
-    try:
-        # obtain version of the package
-        version = importlib.import_module(package_name).__version__
-
-    except ImportError:
-        warnings.warn(f"{msg} (but none installed)", stacklevel=2)
-
-    else:
-        # check whether it is installed and works
-        if parse_version_str(version) < parse_version_str(min_version):
-            warnings.warn(f"{msg} (installed: {version})", stacklevel=2)
+    pass
 
 
 def packages_from_requirements(requirements_file: Path | str) -> list[str]:
@@ -755,13 +544,11 @@ def get_ffmpeg_version() -> str | None:
             Detected version string, or `None` if ffmpeg is unavailable or the
             version could not be parsed.
     """
-    # run ffmpeg to get its version
     try:
         version_bytes = sp.check_output(["ffmpeg", "-version"])
     except Exception:
         return None
 
-    # extract the version number from the output
     version_string = version_bytes.splitlines()[0].decode("utf-8")
     match = re.search(r"version\s+([\w\.]+)\s+copyright", version_string, re.IGNORECASE)
     if match:
@@ -800,18 +587,14 @@ def environment() -> dict[str, Any]:
     result["package version"] = package_version
     result["python version"] = sys.version
 
-    # check the compute environment
     result["environment"] = {"platform": sys.platform, "is_hpc": is_hpc_environment()}
 
-    # add ffmpeg version if available
     ffmpeg_version = get_ffmpeg_version()
     if ffmpeg_version:
         result["ffmpeg version"] = ffmpeg_version
 
-    # add the package configuration
     result["config"] = config.to_dict(flatten=True, values=True)
 
-    # add details for mandatory packages
     packages_min = packages_from_requirements(RESOURCE_PATH / "requirements_basic.txt")
     result["mandatory packages"] = get_package_versions(packages_min)
     result["matplotlib environment"] = {
@@ -819,7 +602,6 @@ def environment() -> dict[str, Any]:
         "plotting context": get_plotting_context().__class__.__name__,
     }
 
-    # add information about jupyter environment
     result["jupyter environment"] = get_package_versions(
         [
             "ipykernel",
@@ -831,7 +613,6 @@ def environment() -> dict[str, Any]:
         ]
     )
 
-    # add details about optional packages
     packages = set(packages_from_requirements(RESOURCE_PATH / "requirements_full.txt"))
     packages |= set(packages_from_requirements(RESOURCE_PATH / "requirements_mpi.txt"))
     packages -= set(packages_min)
@@ -843,7 +624,6 @@ def environment() -> dict[str, Any]:
     if backend:
         result["backend"] = backend
 
-    # add information about MPI environment
     if mpi.initialized:
         result["multiprocessing"] = {"initialized": True, "size": mpi.size}
     else:

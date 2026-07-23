@@ -1,15 +1,3 @@
-"""Defines the registry for managing backends.
-
-.. autosummary::
-   :nosignatures:
-
-   BackendRegistry
-   load_default_config
-   get_backend
-   registered_backends
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -34,13 +22,6 @@ _logger = logging.getLogger(__name__)
 
 
 class BackendRegistry:
-    """Class handling all backends and their configurations.
-
-    Backends can exist in three different states in registry:
-    * Registered meta-information on how to load a backend package
-    * Loaded backend module, so the class is available
-    * Fully instantiated :class:`~pde.backends.base.BackendBase` classes
-    """
 
     _packages: dict[str, str]
     """dict: backends whose packages have been registered"""
@@ -124,7 +105,6 @@ class BackendRegistry:
                 The name of the backend class to load
         """
         if name not in self._classes:
-            # determine the backend information to load it
             try:
                 package_path = self._packages[name]
             except KeyError as err:
@@ -132,7 +112,6 @@ class BackendRegistry:
                 msg = f"Backend `{name}` not in [{backends}]"
                 raise KeyError(msg) from err
 
-            # load the backend from a python package, which should register its class
             importlib.import_module(package_path)
             if name not in self._classes:
                 msg = f"Backend `{name}` was loaded, but did not register its class."
@@ -160,7 +139,6 @@ class BackendRegistry:
             :class:`~pde.backends.base.BackendBase`: An instance of the backend with
             the particular configuration
         """
-        # create backend from the class definition
         parts = name.split(":", 1)
         if len(parts) == 2:
             cls_name, args = parts
@@ -170,15 +148,11 @@ class BackendRegistry:
             raise RuntimeError
         cls = self._get_class(cls_name)
 
-        # determine the configuration of the backend
         if link_global_config and name == cls_name:
-            # directly use the global configuration
             backend_config = global_config["backend"][cls_name]
         else:
-            # detach config of specific backend from general backend
             backend_config = global_config["backend"][cls_name].copy()
 
-        # create the backend
         if args:
             backend_obj = cls.from_args(backend_config, args, name=name, **kwargs)
         else:
@@ -211,19 +185,15 @@ class BackendRegistry:
             :class:`~pde.backends.base.BackendBase`: An instance of the backend with
             the particular configuration
         """
-        # handle special names
         if name == "default":
             name = global_config["default_backend"]
 
         if config:
-            # return backend with custom configuration, which will not be cached
             backend = self._get_backend(name, link_global_config=False, **kwargs)
             backend.config.update_recursive(config)
             return backend
 
-        # check whether the precise backend has been instantiated already
         if name not in self._backends:
-            # create backend from the class definition
             backend = self._get_backend(name, link_global_config=True, **kwargs)
             self.register_backend(backend)
 
@@ -245,7 +215,6 @@ class BackendRegistry:
                 yield self.get_backend(name)
 
 
-# initiate the backend registry - there should only be one instance of this class
 backend_registry = BackendRegistry()
 
 
@@ -307,19 +276,16 @@ def get_backend(
         :class:`~pde.backends.base.BackendBase`: An initialized backend
     """
     if isinstance(backend, BackendBase):
-        # backend already initialized -> optionally update the configuration
         if config:
             msg = "Configuration can only be set for new backend."
             raise RuntimeError(msg)
         return backend
 
     if isinstance(backend, str):
-        # create a new backend given by name
         return backend_registry.get_backend(backend, config=config)
 
     raise TypeError
 
 
 def registered_backends() -> list[str]:
-    """Returns all registered backends."""
-    return list(backend_registry)
+    pass

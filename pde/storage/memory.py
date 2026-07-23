@@ -1,7 +1,3 @@
-"""Defines a class storing data in memory.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -21,7 +17,6 @@ if TYPE_CHECKING:
 
 
 class MemoryStorage(StorageBase):
-    """Store discretized fields in memory."""
 
     def __init__(
         self,
@@ -60,7 +55,6 @@ class MemoryStorage(StorageBase):
         if self._data_shape is None and len(self.data) > 0:
             self._data_shape = self.data[0].shape
 
-        # check consistency
         if len(self.times) != len(self.data):
             msg = (
                 "Length of the supplied `times` and `fields` are inconsistent "
@@ -76,37 +70,7 @@ class MemoryStorage(StorageBase):
         info: InfoDict | None = None,
         write_mode: WriteModeType = "truncate_once",
     ) -> MemoryStorage:
-        """Create MemoryStorage from a list of fields.
-
-        Args:
-            times (:class:`~numpy.ndarray`):
-                Sequence of times for which data is known
-            fields (list of :class:`~pde.fields.FieldBase`):
-                The fields at all given time points
-            info (dict):
-                Supplies extra information that is stored in the storage
-            write_mode (str):
-                Determines how new data is added to already existing data. Possible
-                values are: 'append' (data is always appended), 'truncate' (data is
-                cleared every time this storage is used for writing), or 'truncate_once'
-                (data is cleared for the first writing, but appended subsequently).
-                Alternatively, specifying 'readonly' will disable writing completely.
-        """
-        if fields is None:
-            field_obj = None
-            data = None
-        else:
-            field_obj = fields[0]
-            data = [fields[0].data]
-            for field in fields[1:]:
-                if field_obj.grid != field.grid:
-                    msg = "Grids of the fields are incompatible"
-                    raise ValueError(msg)
-                data.append(field.data)
-
-        return cls(
-            times, data=data, field_obj=field_obj, info=info, write_mode=write_mode
-        )
+        pass
 
     @classmethod
     def from_collection(
@@ -117,46 +81,7 @@ class MemoryStorage(StorageBase):
         rtol: float = 1.0e-5,
         atol: float = 1.0e-8,
     ) -> MemoryStorage:
-        """Combine multiple memory storages into one.
-
-        This method can be used to combine multiple time series of different fields into
-        a single representation. This requires that all time series contain data at the
-        same time points.
-
-        Args:
-            storages (list):
-                A collection of instances of :class:`~pde.storage.base.StorageBase`
-                whose data will be concatenated into a single MemoryStorage
-            label (str, optional):
-                The label of the instances of :class:`~pde.fields.FieldCollection` that
-                represent the concatenated data
-            rtol (float):
-                Relative tolerance used when checking times for merging
-            atol (float):
-                Absolute tolerance used when checking times for merging
-
-        Returns:
-            :class:`~pde.storage.memory.MemoryStorage`: Storage containing all the data.
-        """
-        if len(storages) == 0:
-            return cls()
-
-        # initialize the combined data
-        times = storages[0].times
-        data = [[field] for field in storages[0]]
-
-        # append data from further storages
-        for storage in storages[1:]:
-            if not np.allclose(times, storage.times, rtol=rtol, atol=atol):
-                msg = "Storages have incompatible times"
-                raise ValueError(msg)
-            for i, field in enumerate(storage):
-                data[i].append(field)
-
-        # convert data format to FieldCollections
-        fields = [FieldCollection(d, label=label) for d in data]  # type: ignore
-
-        return cls.from_fields(times, fields=fields)
+        pass
 
     def clear(self, clear_data_shape: bool = False) -> None:
         """Truncate the storage by removing all stored data.
@@ -180,12 +105,9 @@ class MemoryStorage(StorageBase):
         """
         super().start_writing(field, info=info)
 
-        # update info after opening file because otherwise information can be
-        # overwritten by data that is already present in the file
         if info is not None:
             self.info.update(info)
 
-        # handle the different write modes
         if self.write_mode == "truncate_once":
             self.clear()
             self.write_mode = "append"  # do not truncate in subsequent calls

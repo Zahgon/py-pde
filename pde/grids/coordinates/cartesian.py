@@ -1,6 +1,3 @@
-"""
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -17,12 +14,10 @@ if TYPE_CHECKING:
 
 
 class CartesianCoordinates(CoordinatesBase):
-    """N-dimensional Cartesian coordinates."""
 
     _objs: dict[int, CartesianCoordinates] = {}
 
     def __new__(cls, dim: int):
-        # cache the instances for each dimension
         if dim not in cls._objs:
             cls._objs[dim] = super().__new__(cls)
         return cls._objs[dim]
@@ -60,18 +55,16 @@ class CartesianCoordinates(CoordinatesBase):
         return points
 
     def _mapping_jacobian(self, points: FloatingArray) -> FloatingArray:
-        jac = np.zeros((self.dim, self.dim, *points.shape[:-1]))
-        jac[range(self.dim), range(self.dim)] = 1
-        return jac
+        pass
 
     def _volume_factor(self, points: FloatingArray) -> ArrayLike:
-        return np.ones(points.shape[:-1])
+        pass
 
     def _cell_volume(self, c_low: FloatingArray, c_high: FloatingArray):
-        return np.prod(c_high - c_low, axis=-1)
+        pass
 
     def _scale_factors(self, points: FloatingArray) -> FloatingArray:
-        return np.ones_like(points)
+        pass
 
     def _basis_rotation(self, points: FloatingArray) -> FloatingArray:
         return np.eye(self.dim)

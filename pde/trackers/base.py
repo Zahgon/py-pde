@@ -1,15 +1,3 @@
-"""Base classes for trackers.
-
-.. autosummary::
-   :nosignatures:
-
-   TrackerBase
-   TrackerCollection
-   TransformedTrackerBase
-   FinishedSimulation
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -33,11 +21,10 @@ TrackerDataType = Union["TrackerBase", str]
 
 
 class FinishedSimulation(StopIteration):
-    """Exception for signaling that simulation finished successfully."""
+    pass
 
 
 class TrackerBase(metaclass=ABCMeta):
-    """Base class for implementing trackers."""
 
     _logger: logging.Logger
     _subclasses: dict[str, type[TrackerBase]] = {}  # all inheriting classes
@@ -55,10 +42,8 @@ class TrackerBase(metaclass=ABCMeta):
         """Initialize class-level attributes of subclasses."""
         super().__init_subclass__(**kwargs)
 
-        # create logger for this specific field class
         cls._logger = _base_logger.getChild(cls.__qualname__)
 
-        # register all subclasses to reconstruct them later
         if hasattr(cls, "name"):
             assert cls.name != "auto"
             cls._subclasses[cls.name] = cls
@@ -88,22 +73,7 @@ class TrackerBase(metaclass=ABCMeta):
         raise ValueError(msg)
 
     def initialize(self, field: FieldBase, info: InfoDict | None = None) -> float:
-        """Initialize the tracker with information about the simulation.
-
-        Args:
-            field (:class:`~pde.fields.FieldBase`):
-                An example of the data that will be analyzed by the tracker
-            info (dict):
-                Extra information from the simulation
-
-        Returns:
-            float: The first time the tracker needs to handle data
-        """
-        if info is not None:
-            t_start = info.get("controller", {}).get("t_start", 0)
-        else:
-            t_start = 0
-        return self.interrupt.initialize(t_start)
+        pass
 
     @abstractmethod
     def handle(self, field: FieldBase, t: float) -> None:
@@ -129,11 +99,6 @@ TransformationType = Callable[[FieldBase, float], FieldBase] | None
 
 
 class TransformedTrackerBase(TrackerBase):
-    """Tracker that allows modifying incoming data.
-
-    To support the transformations sub-classes need to call
-    :code:`self._transform(field, t)` to obtain the transformed field.
-    """
 
     @fill_in_docstring
     def __init__(
@@ -162,38 +127,13 @@ class TransformedTrackerBase(TrackerBase):
         self._emitted_type_warning = False
 
     def _transform(self, field: FieldBase, t: float) -> FieldBase:
-        """Transforms the field according to the defined transformation."""
-        if self.transformation is None:
-            # no transformation specified -> just return field
-            return field
-
-        if self.transformation.__code__.co_argcount == 1:
-            # transformation does not take time argument
-            transformed_field = self.transformation(field)  # type: ignore
-
-        else:
-            # transformation takes field and time arguments
-            transformed_field = self.transformation(field, t)
-
-        # check whether transformed data is a proper field
-        if not (self._emitted_type_warning or isinstance(transformed_field, FieldBase)):
-            warnings.warn(
-                "Applied `transformation` did not return a field.", stacklevel=2
-            )
-            self._emitted_type_warning = True
-        return transformed_field
+        pass
 
 
 TrackerCollectionDataType = Sequence[TrackerDataType] | TrackerDataType | None
 
 
 class TrackerCollection:
-    """List of trackers providing methods to handle them efficiently.
-
-    Attributes:
-        trackers (list):
-            List of the trackers in the collection
-    """
 
     tracker_action_times: list[float]
     """list: Times at which the trackers need to be handled next """
@@ -213,7 +153,6 @@ class TrackerCollection:
         else:
             self.trackers = trackers
 
-        # do not check trackers before everything was initialized
         self.tracker_action_times = []
         self.time_next_action = math.inf
 
@@ -248,14 +187,11 @@ class TrackerCollection:
         elif isinstance(data, str):
             trackers = [TrackerBase.from_data(data, **kwargs)]
         elif isinstance(data, (list, tuple)):
-            # initialize trackers from a sequence
             trackers, interrupt_ids = [], set()
             for tracker in data:
                 if tracker is not None:
                     tracker_obj = TrackerBase.from_data(tracker)
                     if id(tracker_obj.interrupt) in interrupt_ids:
-                        # make sure that different trackers never use the same interrupt
-                        # class, which would be problematic during iteration
                         tracker_obj.interrupt = tracker_obj.interrupt.copy()
                     interrupt_ids.add(id(tracker_obj.interrupt))
                     trackers.append(tracker_obj)
@@ -266,94 +202,17 @@ class TrackerCollection:
         return cls(trackers)
 
     def initialize(self, field: FieldBase, info: InfoDict | None = None) -> float:
-        """Initialize the tracker with information about the simulation.
-
-        Args:
-            field (:class:`~pde.fields.FieldBase`):
-                An example of the data that will be analyzed by the tracker
-            info (dict):
-                Extra information from the simulation
-
-        Returns:
-            float: The first time the tracker needs to handle data
-        """
-        # initialize trackers and get their action times
-        self.tracker_action_times = [
-            tracker.initialize(field, info) for tracker in self.trackers
-        ]
-
-        if self.trackers:
-            # determine next time to check trackers
-            self.time_next_action = min(self.tracker_action_times)
-        else:
-            self.time_next_action = math.inf
-
-        return self.time_next_action
+        pass
 
     def handle(self, state: FieldBase, t: float, atol: float = 1.0e-8) -> float:
-        """Handle all trackers.
-
-        Args:
-            state (:class:`~pde.fields.FieldBase`):
-                The current state of the simulation
-            t (float):
-                The associated time
-            atol (float):
-                An absolute tolerance that is used to determine whether a
-                tracker should be called now or whether the simulation should be
-                carried on more timesteps. This is basically used to predict the
-                next time to decided which one is closer.
-
-        Returns:
-            float: The next time the simulation needs to be interrupted to
-            handle a tracker.
-        """
-        # check each tracker to see whether we need to handle it
-        stop_iteration_err = None
-        for i, t_next in enumerate(self.tracker_action_times):
-            if t > t_next - atol:
-                try:
-                    self.trackers[i].handle(state, t)
-                except StopIteration as err:
-                    # This tracker requested to stop the iteration. We save this
-                    # information for later, so we can first handle all trackers.
-                    stop_iteration_err = err
-
-                # calculate next event (may skip some if too close)
-                self.tracker_action_times[i] = self.trackers[i].interrupt.next(t)
-
-        if stop_iteration_err is not None:
-            raise stop_iteration_err
-
-        # determine next time for checking handler
-        if self.trackers:
-            self.time_next_action = min(self.tracker_action_times)
-        return self.time_next_action
+        pass
 
     def finalize(self, info: InfoDict | None = None) -> None:
-        """Finalize the tracker, supplying additional information.
-
-        Args:
-            info (dict):
-                Extra information from the simulation
-        """
-        for tracker in self.trackers:
-            tracker.finalize(info=info)
+        pass
 
 
 def get_named_trackers() -> dict[str, type[TrackerBase]]:
-    """Returns all named trackers.
-
-    Returns:
-        dict: a mapping of names to the actual tracker classes.
-    """
-    # Deprecated on 2025-12-23
-    warnings.warn(
-        "`get_named_trackers` is deprecated. Use `registered_trackers` instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return TrackerBase._subclasses.copy()
+    pass
 
 
 def registered_trackers() -> dict[str, type[TrackerBase]]:

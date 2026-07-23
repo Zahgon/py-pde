@@ -1,17 +1,3 @@
-r"""This module implements differential operators on spherical grids.
-
-.. autosummary::
-   :nosignatures:
-
-   SphericalLaplacian
-   SphericalGradient
-   SphericalGradientSquared
-   SphericalDivergence
-   SphericalVectorGradient
-   SphericalTensorDivergence
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -35,10 +21,6 @@ if TYPE_CHECKING:
 @TorchBackend.register_operator(SphericalSymGrid, "laplace", rank_in=0, rank_out=0)
 @fill_in_docstring
 class SphericalLaplacian(TorchDifferentialOperator):
-    """Spherical Laplace using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 0
 
@@ -72,13 +54,11 @@ class SphericalLaplacian(TorchDifferentialOperator):
             conservative = config["operators.conservative_stencil"]
         self.conservative = conservative
 
-        # calculate preliminary quantities
         dr = grid.discretization[0]
         self.dr = dr
         rs = grid.axes_coords[0]
         self.dr_2 = 1 / dr**2
         if self.conservative:
-            # create a conservative spherical laplace operator
             rl = rs - dr / 2  # inner radii of spherical shells
             rh = rs + dr / 2  # outer radii
             volumes = (rh**3 - rl**3) / 3  # volume of the spherical shells
@@ -88,26 +68,12 @@ class SphericalLaplacian(TorchDifferentialOperator):
             self.register_array("factor", 1 / (rs * dr))
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-
-        if self.conservative:
-            term_h = self.factor_h * (data_full[2:] - data_full[1:-1])  # type: ignore
-            term_l = self.factor_l * (data_full[1:-1] - data_full[:-2])  # type: ignore
-            return term_h - term_l
-
-        term1 = (data_full[2:] - 2 * data_full[1:-1] + data_full[:-2]) * self.dr_2
-        term2 = self.factor * (data_full[2:] - data_full[:-2])  # type: ignore
-        return term1 + term2  # type: ignore
+        pass
 
 
 @TorchBackend.register_operator(SphericalSymGrid, "gradient", rank_in=0, rank_out=1)
 @fill_in_docstring
 class SphericalGradient(TorchDifferentialOperator):
-    """Spherical gradient operator using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 0
 
@@ -136,7 +102,6 @@ class SphericalGradient(TorchDifferentialOperator):
         super().__init__(grid, bcs, dtype=dtype)
         self.result_shape = (3, *grid.shape)
 
-        # calculate preliminary quantities
         self.method = method
         if method == "central":
             self.scale_r = 0.5 / grid.discretization[0]
@@ -147,18 +112,7 @@ class SphericalGradient(TorchDifferentialOperator):
             raise ValueError(msg)
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-        result = torch.zeros(self.result_shape, dtype=arr.dtype, device=arr.device)
-
-        if self.method == "central":
-            result[0] = (data_full[2:] - data_full[:-2]) * self.scale_r
-        elif self.method == "forward":
-            result[0] = (data_full[2:] - data_full[1:-1]) * self.scale_r
-        elif self.method == "backward":
-            result[0] = (data_full[1:-1] - data_full[:-2]) * self.scale_r
-        # no angular dependence by definition
-        return result
+        pass
 
 
 @TorchBackend.register_operator(
@@ -166,10 +120,6 @@ class SphericalGradient(TorchDifferentialOperator):
 )
 @fill_in_docstring
 class SphericalGradientSquared(TorchDifferentialOperator):
-    """Spherical gradient squared operator using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 0
 
@@ -204,25 +154,12 @@ class SphericalGradientSquared(TorchDifferentialOperator):
             self.scale = 0.5 / dr**2
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-
-        if self.central:
-            # simple squared sum of central differences
-            return (data_full[2:] - data_full[:-2]) ** 2 * self.scale  # type: ignore
-
-        term1 = (data_full[2:] - data_full[1:-1]) ** 2
-        term2 = (data_full[1:-1] - data_full[:-2]) ** 2
-        return (term1 + term2) * self.scale  # type: ignore
+        pass
 
 
 @TorchBackend.register_operator(SphericalSymGrid, "divergence", rank_in=1, rank_out=0)
 @fill_in_docstring
 class SphericalDivergence(TorchDifferentialOperator):
-    """Spherical divergence operator using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 1
 
@@ -267,7 +204,6 @@ class SphericalDivergence(TorchDifferentialOperator):
         self.register_array("rs", rs)
         self.scale_r = 1 / (2 * dr)
 
-        # create a conservative spherical divergence operator
         if self.conservative:
             rl = rs - dr / 2  # inner radii of spherical shells
             rh = rs + dr / 2  # outer radii
@@ -278,30 +214,7 @@ class SphericalDivergence(TorchDifferentialOperator):
             self.register_array("factor", 1 / (rs * dr))
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-        arr_r = data_full[0]
-
-        if self.conservative:
-            if self.method == "central":
-                term_h = self.factor_h * (arr_r[1:-1] + arr_r[2:])  # type: ignore
-                term_l = self.factor_l * (arr_r[:-2] + arr_r[1:-1])  # type: ignore
-            elif self.method == "forward":
-                term_h = 2 * self.factor_h * arr_r[2:]  # type: ignore
-                term_l = 2 * self.factor_l * arr_r[1:-1]  # type: ignore
-            elif self.method == "backward":
-                term_h = 2 * self.factor_h * arr_r[1:-1]  # type: ignore
-                term_l = 2 * self.factor_l * arr_r[:-2]  # type: ignore
-            return term_h - term_l
-
-        # non-conservative implementation
-        if self.method == "central":
-            diff_r = (arr_r[2:] - arr_r[:-2]) / (2 * self.dr)
-        elif self.method == "forward":
-            diff_r = (arr_r[2:] - arr_r[1:-1]) / self.dr
-        elif self.method == "backward":
-            diff_r = (arr_r[1:-1] - arr_r[:-2]) / self.dr
-        return diff_r + self.factor * arr_r[1:-1]  # type: ignore
+        pass
 
 
 @TorchBackend.register_operator(
@@ -309,10 +222,6 @@ class SphericalDivergence(TorchDifferentialOperator):
 )
 @fill_in_docstring
 class SphericalVectorGradient(TorchDifferentialOperator):
-    """Spherical vector gradient operator using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 1
 
@@ -353,19 +262,7 @@ class SphericalVectorGradient(TorchDifferentialOperator):
             raise ValueError(msg)
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-        result = torch.zeros(self.result_shape, dtype=arr.dtype, device=arr.device)
-
-        arr_r = data_full[0]
-        if self.method == "central":
-            result[0, 0] = (arr_r[2:] - arr_r[:-2]) * self.scale_r
-        elif self.method == "forward":
-            result[0, 0] = (arr_r[2:] - arr_r[1:-1]) * self.scale_r
-        elif self.method == "backward":
-            result[0, 0] = (arr_r[1:-1] - arr_r[:-2]) * self.scale_r
-        result[1, 1] = result[2, 2] = arr_r[1:-1] / self.rs  # type: ignore
-        return result
+        pass
 
 
 @TorchBackend.register_operator(
@@ -373,10 +270,6 @@ class SphericalVectorGradient(TorchDifferentialOperator):
 )
 @fill_in_docstring
 class SphericalTensorDivergence(TorchDifferentialOperator):
-    """Spherical tensor divergence operator using torch.
-
-    {DESCR_SPHERICAL_GRID}
-    """
 
     rank_in = 2
 
@@ -425,37 +318,7 @@ class SphericalTensorDivergence(TorchDifferentialOperator):
             self.register_array("area_factor", (rh**2 - rl**2) / volumes)
 
     def forward(self, arr: Tensor, args=None) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        data_full = self.get_full_data(arr, args=args)
-
-        if self.conservative:
-            result = torch.zeros(self.result_shape, dtype=arr.dtype, device=arr.device)
-            arr_rr = data_full[0, 0]
-            arr_φφ = data_full[2, 2]
-
-            term_r_h = self.factor_h * (arr_rr[1:-1] + arr_rr[2:])  # type: ignore
-            term_r_l = self.factor_l * (arr_rr[:-2] + arr_rr[1:-1])  # type: ignore
-            result[0] = term_r_h - term_r_l - self.area_factor * arr_φφ[1:-1]  # type: ignore
-            return result
-
-        result = torch.empty(self.result_shape, dtype=arr.dtype, device=arr.device)
-        # non-conservative implementation
-        arr_rr = data_full[0, 0]
-        arr_rφ = data_full[0, 2]
-        arr_θr = data_full[1, 0]
-        arr_φr = data_full[2, 0]
-        arr_φφ = data_full[2, 2]
-
-        # r component:
-        result[0] = (arr_rr[2:] - arr_rr[:-2]) * self.scale_r
-        result[0] += 2 * (arr_rr[1:-1] - arr_φφ[1:-1]) / self.rs  # type: ignore
-        # θ component:
-        result[1] = (arr_θr[2:] - arr_θr[:-2]) * self.scale_r
-        result[1] += 2 * arr_θr[1:-1] / self.rs  # type: ignore
-        # φ component:
-        result[2] = (arr_φr[2:] - arr_φr[:-2]) * self.scale_r
-        result[2] += (2 * arr_φr[1:-1] + arr_rφ[1:-1]) / self.rs  # type: ignore
-        return result
+        pass
 
 
 __all__ = [

@@ -1,7 +1,3 @@
-"""Defines types specific to the torch backend.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from typing import Protocol
 
@@ -25,14 +21,11 @@ NUMPY_TO_TORCH_DTYPE: dict[DTypeLike, torch.dtype] = {
     np.complex64: torch.complex64,
     np.complex128: torch.complex128,
 }
-# also define inverse mapping to proper numpy dtypes
 TORCH_TO_NUMPY_DTYPE = {v: np.dtype(k) for k, v in NUMPY_TO_TORCH_DTYPE.items()}
-# add the proper numpy dtype as an alternative
 NUMPY_TO_TORCH_DTYPE |= {np.dtype(k): v for k, v in NUMPY_TO_TORCH_DTYPE.items()}
 
 
 class TorchRHSType(Protocol):
-    """General right-hand-side function type working with torch tensors."""
 
     def __call__(self, state_data: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         """Evaluates right hand side of the PDE in a torch backend.
@@ -49,7 +42,6 @@ class TorchRHSType(Protocol):
 
 
 class TorchInnerStepperType(Protocol):
-    """General backend-level stepping-function type working with torch tensors."""
 
     def __call__(
         self, state_data: torch.Tensor, t_start: float, t_end: float

@@ -1,7 +1,3 @@
-"""Defines how boundaries are set using the jax backend.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -106,8 +102,6 @@ def make_virtual_point_evaluator(
         point, which is assumed to be a virtual point. The result is the data value at
         this point, which is calculated using the boundary condition.
     """
-    # if isinstance(bc, UserBC):
-    #     return _make_user_virtual_point_evaluator(bc)
     if isinstance(bc, ExpressionBC):
         return _make_expression_virtual_point_evaluator(bc, backend)
     if isinstance(bc, ConstBC1stOrderBase):
@@ -139,34 +133,26 @@ def _make_expression_virtual_point_evaluator(
     num_axes = bc.grid.num_axes
     axis = bc.axis
 
-    # index to read the adjacent cell in the valid data (no ghost cells)
     index = bc._get_value_cell_index(with_ghost_cells=False)
 
-    # boundary coordinates as jax arrays (num_axes, *boundary_shape)
     bc_coords_np = np.moveaxis(
         bc.grid._boundary_coordinates(axis=axis, upper=bc.upper), -1, 0
     )
     bc_coords = [backend.numpy_to_native(bc_coords_np[i]) for i in range(num_axes)]
 
-    # determine if we need to warn about a missing time argument
     warn_if_time_not_set = (not bc._is_func) and bc._func_expression.depends_on("t")
 
-    # get the expression function
     if bc._is_func:
-        # use the Python-level callable directly; may not be JAX-JIT-traceable
         func = bc._make_function()
     else:
-        # use a JAX-native function derived from the sympy expression
         func = bc._func_expression.get_function(backend=backend, single_arg=False)
 
     def virtual_point(arr: jax.Array, idx: tuple[int, ...], args=None) -> jax.Array:
         """Evaluate the virtual point at the boundary."""
-        # extract adjacent cell values for all boundary points
         val_field = extract_one_coordinate(
             arr, num_axes=num_axes, axis=axis, index=index, normal=False
         )
 
-        # extract time for handling time-dependent BCs
         if args is None or "t" not in args:
             if warn_if_time_not_set:
                 msg = (
@@ -222,7 +208,6 @@ def _get_virtual_point_data_1storder(
             const = np.asarray(2.0 * dx * bc.const / (2.0 + dx * bc.value))
             factor = np.asarray((2.0 - dx * bc.value) / (2.0 + dx * bc.value))
 
-        # correct at places of infinite values
         const[~np.isfinite(factor)] = 0.0
         factor[~np.isfinite(factor)] = -1.0
         const = np.array(const)
@@ -255,7 +240,6 @@ def _make_const1storder_virtual_point_evaluator(
     normal = bc.normal
     axis = bc.axis
 
-    # calculate necessary constants and move them to device
     const, factor, index = _get_virtual_point_data_1storder(bc)
     const = backend.numpy_to_native(bc._match_data_shape(const))
     factor = backend.numpy_to_native(bc._match_data_shape(factor))
@@ -332,7 +316,6 @@ def _make_const2ndorder_virtual_point_evaluator(
         msg = f"Need two support points along axis {bc.axis} to apply conditions"
         raise ValueError(msg)
 
-    # calculate necessary constants
     value, f1, i1, f2, i2 = _get_virtual_point_data_2ndorder(bc)
     value = backend.numpy_to_native(bc._match_data_shape(value))
     f1 = backend.numpy_to_native(bc._match_data_shape(f1))

@@ -1,7 +1,3 @@
-"""Defines a class storing data using :mod:`modelrunner`.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -19,23 +15,6 @@ if TYPE_CHECKING:
 
 
 class ModelrunnerStorage(StorageBase):
-    """Store discretized fields in a :mod:`modelrunner` storage.
-
-    This storage class acts as a wrapper for the :mod:`~modelrunner.storage.trajectory`
-    module, which allows handling time-dependent data in :mod:`modelrunner` storages.
-    In principle, all backends are supported, but it is advisable to use binary formats
-    like :class:`~modelrunner.storage.backend.hdf.HDFStorage` or
-    :class:`~modelrunner.storage.backend.zarr.ZarrStorage` to write large amounts of
-    data.
-
-    .. code-block:: python
-
-        from modelrunner import Result
-
-        r = Result.from_file("data.hdf5")
-        r.result.plot()  # plots the final state
-        r.storage["trajectory"]  # allows accessing the stored trajectory
-    """
 
     def __init__(
         self,
@@ -85,24 +64,15 @@ class ModelrunnerStorage(StorageBase):
 
     @property
     def _io(self) -> mr.storage.TrajectoryWriter | mr.storage.Trajectory:
-        """:class:`~modelrunner.storage.group.StorageGroup`: Group with all data."""
-        if self._writer is not None:
-            return self._writer
-        if self._reader is None:
-            import modelrunner as mr
-
-            self._reader = mr.storage.Trajectory(self.storage, loc=self.loc)
-        return self._reader
+        pass
 
     @property
     def times(self):
-        """:class:`~numpy.ndarray`: The times at which data is available."""
-        return self._io.times
+        pass
 
     @property
     def data(self):
-        """:class:`~numpy.ndarray`: The actual data for all time."""
-        return self._io._storage.read_array([*self._io._loc, "data"])
+        pass
 
     def clear(self, clear_data_shape: bool = False):
         """Truncate the storage by removing all stored data.
@@ -134,15 +104,11 @@ class ModelrunnerStorage(StorageBase):
         if self._reader:
             self._reader.close()
 
-        # delete data if truncation is requested. This is for instance necessary
-        # to remove older data with incompatible data_shape
         if self.write_mode == "truncate" or self.write_mode == "truncate_once":
             self.clear(clear_data_shape=True)
 
-        # initialize the writing, setting current data shape
         super().start_writing(field, info=info)
 
-        # initialize the file for writing with the correct mode
         self._logger.debug("Start writing with mode '%s'", self.write_mode)
         if self.write_mode == "truncate_once":
             self.write_mode = "append"  # do not truncate for next writing

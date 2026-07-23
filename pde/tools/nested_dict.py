@@ -1,12 +1,3 @@
-"""Provides a nested dictionary that stores hierarchical mappings.
-
-.. autosummary::
-   :nosignatures:
-
-   NestedDict
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -15,31 +6,15 @@ from typing import Any, Generic, Literal, TypeAlias, TypeVar, Union, overload
 
 from typing_extensions import Self
 
-# values are of generic type TValue, which will be specified
 TValue = TypeVar("TValue")
-# trees are nested dicts
 TNestedDict: TypeAlias = "NestedDict[TValue]"
-# nodes are trees or values
 TNestedDictValue = Union[TValue, TNestedDict]  # noqa: UP007
-# the dictionary version of the entire tree can have subtrees
 TDictTree = dict[str, Union[TValue, "TDictTree"]]
 
 T = TypeVar
 
 
 class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
-    """Stores hierarchical mappings with string paths as keys.
-
-    `NestedDict` wraps nested mappings and supports reading and writing nested
-    values using a separator-based key syntax (for example ``"a.b.c"``). It can
-    convert between flat and nested representations and recursively traverses
-    children when requested.
-
-    Note:
-        Equivalent entries can overwrite each other during initialization.
-        For instance, ``NestedDict({'a.b': 1, 'a': {'b': 2}})`` stores only one
-        final value for ``a.b``.
-    """
 
     sep: str = "."
     """str: Separator used in key paths to traverse nested levels."""
@@ -61,54 +36,14 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
             self.update_recursive(data)
 
     def _make_dict(self) -> MutableMapping[str, TNestedDictValue]:
-        """Create the backing mapping used to store top-level entries."""
-        return {}
+        pass
 
     def _make_node(self) -> Self:
         """Create an empty child node of the current mapping type."""
         return self.__class__()
 
     def _node(self, key: str, *, parent: str = "") -> tuple[TNestedDict, str, bool]:
-        """Resolve a key path to the owning node and local key.
-
-        Args:
-            key:
-                Key or nested key path to resolve.
-            parent:
-                Prefix accumulated while recursing through nested nodes.
-
-        Returns:
-            tuple[NestedDict[TValue], str, bool]:
-                The owning node, the final local key, and whether the resolved value
-                is itself a nested node.
-        """
-        if not isinstance(key, str):
-            msg = f"Keys must be strings, not {key!r}"
-            raise TypeError(msg)
-        if self.sep not in key:
-            # key denotes a node
-            try:
-                node = self.data[key]
-            except KeyError as err:
-                # node did not exist
-                msg = f"`{parent}{key}` not in {list(self.data.keys())}"
-                raise KeyError(msg) from err
-            is_tree = isinstance(node, NestedDict)
-            return self, key, is_tree
-
-        # key denotes entire branch
-        child, grandchildren = key.split(self.sep, 1)
-        try:
-            node = self.data[child]  # next node in branch
-        except KeyError as err:
-            # node did not exist
-            msg = f"`{parent}{key}` not in {list(self.data.keys())}"
-            raise KeyError(msg) from err
-        if not isinstance(node, NestedDict):
-            msg = f"`{child}` is not a tree node."
-            raise TypeError(msg)
-        # traverse branch recursively
-        return node._node(grandchildren, parent=parent + key + self.sep)
+        pass
 
     def __getitem__(self, key: str) -> TNestedDictValue:
         """Returns an item using dictionary indexing syntax.
@@ -139,7 +74,6 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
             TypeError:
                 If path assignment traverses a non-`NestedDict` child.
         """
-        # prepare keys and values
         if not isinstance(key, str):
             msg = "Keys must be strings"
             raise TypeError(msg)
@@ -147,16 +81,13 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
         try:
             node, subkey, is_tree = self._node(key)
         except KeyError:
-            # entry does not exist yet
             if self.sep in key:
-                # create parents
                 node_key, value_key = key.rsplit(self.sep, 1)
                 subnode: TNestedDict = self.create_node(node_key)
             else:
                 subnode, value_key = self, key
             subnode.data[value_key] = value
         else:
-            # update existing entry
             if is_tree:
                 node.data[subkey].update_recursive(value)
             elif isinstance(value, MutableMapping):
@@ -269,7 +200,6 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
         if flatten:
             for key, value in self.data.items():
                 if isinstance(value, NestedDict):
-                    # recurse into sub dictionary
                     for k in value.keys(flatten=True):
                         yield key + self.sep + k
                 else:
@@ -303,7 +233,6 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
         if flatten:
             for key, value in self.data.items():
                 if isinstance(value, NestedDict):
-                    # recurse into sub dictionary
                     for k, v in value.items(flatten=True):
                         yield key + self.sep + k, v
                 else:
@@ -339,7 +268,6 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
             if key not in self.data:
                 self.data[key] = self._make_node()
             return self.data[key]  # type: ignore
-        # need to create whole branch
         child, grandchildren = key.split(self.sep, 1)
         if child not in self.data:
             self.data[child] = self._make_node()
@@ -415,24 +343,10 @@ class NestedDict(MutableMapping[str, TNestedDictValue], Generic[TValue]):
         """
         if flatten:
             return dict(self.items(flatten=True))
-        # return hierarchical dictionaries
         return {
             k: v.to_dict(flatten=False) if isinstance(v, NestedDict) else v
             for k, v in self.data.items()
         }
 
     def pprint(self, *args: Any, flatten: bool = False, **kwargs: Any) -> None:
-        """Pretty-prints the current data as nested plain dictionaries.
-
-        Args:
-            *args (Any):
-                Positional arguments forwarded to `pprint.pprint`.
-            flatten (bool):
-                If `True`, returns a flat mapping with separator-joined paths as
-                keys. If `False`, returns nested dictionaries.
-            **kwargs (Any):
-                Keyword arguments forwarded to `pprint.pprint`.
-        """
-        from pprint import pprint
-
-        pprint(self.to_dict(flatten=flatten), *args, **kwargs)  # type: ignore
+        pass

@@ -1,14 +1,3 @@
-"""Functions for interacting with FFmpeg.
-
-.. autosummary::
-   :nosignatures:
-
-   FFmpegFormat
-   formats
-   find_format
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -25,15 +14,6 @@ if TYPE_CHECKING:
 
 @dataclass
 class FFmpegFormat:
-    """Defines a FFmpeg format used for storing field data in a video.
-
-    Note:
-        All pixel formats supported by FFmpeg can be obtained by running
-        :code:`ffmpeg -pix_fmts`. However, not all pixel formats are supported by all
-        codecs. Supported pixel formats are listed in the output of
-        :code:`ffmpeg -h encoder=<ENCODER>`, where `<ENCODER>` is one of the encoders
-        listed in :code:`ffmpeg -codecs`.
-    """
 
     pix_fmt_file: str
     """str: name of the pixel format used in the codec"""
@@ -50,27 +30,21 @@ class FFmpegFormat:
 
     @property
     def bytes_per_channel(self) -> int:
-        """Int:number of bytes per color channel."""
-        return self.bits_per_channel // 8
+        pass
 
     @property
     def max_value(self) -> float | int:
-        """Maximal value stored in a color channel."""
-        if np.issubdtype(self.dtype, np.integer):
-            return 2**self.bits_per_channel - 1  # type: ignore
-        return 1.0
+        pass
 
     def data_to_frame(self, normalized_data: NumericArray) -> NumericArray:
         """Converts normalized data to data being stored in a color channel."""
         return np.ascontiguousarray(normalized_data * self.max_value, dtype=self.dtype)
 
     def data_from_frame(self, frame_data: NumericArray):
-        """Converts data stored in a color channel to normalized data."""
-        return frame_data.astype(float) / self.max_value
+        pass
 
 
 formats = {
-    # 8 bit formats
     "gray": FFmpegFormat(
         pix_fmt_file="gray",
         pix_fmt_data="gray",
@@ -92,7 +66,6 @@ formats = {
         bits_per_channel=8,
         dtype=np.uint8,
     ),
-    # 16 bit formats
     "gray16le": FFmpegFormat(
         pix_fmt_file="gray16le",
         pix_fmt_data="gray16le",

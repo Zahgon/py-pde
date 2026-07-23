@@ -1,19 +1,3 @@
-"""Module defining classes for time interrupts for trackers.
-
-The provided interrupt classes are:
-
-.. autosummary::
-   :nosignatures:
-
-   ConstantInterrupts
-   FixedInterrupts
-   LogarithmicInterrupts
-   GeometricInterrupts
-   RealtimeInterrupts
-   parse_interrupt
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -35,7 +19,6 @@ TInterrupt = TypeVar("TInterrupt", bound="InterruptsBase")
 
 
 class InterruptsBase(metaclass=ABCMeta):
-    """Base class for implementing interrupts."""
 
     dt: float
     """float: current time difference between interrupts"""
@@ -69,7 +52,6 @@ class InterruptsBase(metaclass=ABCMeta):
 
 
 class FixedInterrupts(InterruptsBase):
-    """Interrupts at fixed, predetermined times."""
 
     def __init__(self, interrupts: NumericArray | Sequence[float]):
         """
@@ -89,36 +71,13 @@ class FixedInterrupts(InterruptsBase):
         return self.__class__(interrupts=self.interrupts.copy())
 
     def initialize(self, t: float) -> float:
-        self._index = -1
-        return self.next(t)
+        pass
 
     def next(self, t: float) -> float:
-        try:
-            # Determine time of the last interrupt. This value does not make much sense
-            # for the first interrupt, so we simply use the current time
-            if self._index < 0:
-                t_last = t
-            else:
-                t_last = self.interrupts[self._index]
-
-            # fetch the next entry that is after the current time `t`
-            self._index += 1
-            t_next: float = self.interrupts[self._index]  # fetch next time point
-            while t_next < t:  # ensure time point lies in the future
-                self._index += 1
-                t_next = self.interrupts[self._index]
-
-        except IndexError:
-            # iterator has been exhausted -> never break again
-            return math.inf
-
-        else:
-            self.dt = t_next - t_last
-            return t_next
+        pass
 
 
 class ConstantInterrupts(InterruptsBase):
-    """Interrupts equidistantly spaced in time."""
 
     def __init__(self, dt: float = 1, t_start: float | None = None):
         """
@@ -139,46 +98,13 @@ class ConstantInterrupts(InterruptsBase):
         return f"{self.__class__.__name__}(dt={self.dt:g}, t_start={self.t_start})"
 
     def initialize(self, t: float) -> float:
-        if self.t_start is None:
-            self._t_next = t
-        else:
-            self._t_next = max(t, self.t_start)
-        return self._t_next
+        pass
 
     def next(self, t: float) -> float:
-        # move next interrupt time by the appropriate interrupt
-        self._t_next += self.dt  # type: ignore
-
-        # make sure that the new interrupt time is in the future
-        if self._t_next <= t:
-            # add `dt` until _t_next is in the future (larger than t)
-            n = math.ceil((t - self._t_next) / self.dt)
-            self._t_next += self.dt * n
-            # adjust in special cases where float-point math fails us
-            if self._t_next < t:
-                self._t_next += self.dt
-
-        return self._t_next
+        pass
 
 
 class LogarithmicInterrupts(ConstantInterrupts):
-    r"""Interrupts with successively increased spacing.
-
-    The durations between interrupts increases by a constant factor :math:`f`:
-
-    .. math::
-        t_{i+1} = t_i + \Delta t_i \qquad \text{with} \qquad
-        \Delta t_{i+1} = f \Delta t_i
-
-    starting with initial values :math:`t_0` and :math:`\Delta t_0`. This results in
-    exponentially spaced interrupts :math:`t_i = a + b f^i`, where
-    :math:`a = t_0 - \Delta t_0 (f - 1)^{-1}` and :math:`b = \Delta t_0 (f - 1)^{-1}`.
-
-    Note that the geometric sequence described above can be disrupted if other
-    interrupts interfere. This class ensures ever increasing durations between its
-    interrupts, at the cost of potentially oddly spaced times. If a geometric sequence
-    is required, use :class:`GeometricInterrupts` instead.
-    """
 
     def __init__(
         self, dt_initial: float = 1, factor: float = 1, t_start: float | None = None
@@ -197,11 +123,9 @@ class LogarithmicInterrupts(ConstantInterrupts):
                 the tracker starts recording right away. This argument can be used for
                 an initial equilibration period during which no data is recorded.
         """
-        # convert arguments
         self.dt_initial = float(dt_initial)
         self.factor = float(factor)
 
-        # initialize instance
         super().__init__(dt=self.dt_initial / self.factor, t_start=t_start)
 
     def __repr__(self):
@@ -211,32 +135,13 @@ class LogarithmicInterrupts(ConstantInterrupts):
         )
 
     def value(self, iteration: int) -> float:
-        """Calculate value of i-th interrupt.
-
-        Args:
-            iteration (int):
-                The iteration of the interrupt
-
-        Returns:
-            float: time of the i-th interrupt
-        """
-        t_start = 0 if self.t_start is None else self.t_start
-        a = t_start - self.dt_initial / (self.factor - 1)
-        b = self.dt_initial / (self.factor - 1)
-        return a + b * self.factor**iteration
+        pass
 
     def next(self, t: float) -> float:
-        self.dt *= self.factor
-        return super().next(t)
+        pass
 
 
 class GeometricInterrupts(InterruptsBase):
-    r"""Interrupts from the geometric sequence :math:`t_i = \Delta t f^i`
-
-    In contrast to :class:`LogarithmicInterrupts`, this class ensures that time points
-    lie on the geometric sequence given above. However, data points might be skipped if
-    the simulations progress too quickly.
-    """
 
     def __init__(self, scale: float, factor: float):
         r"""
@@ -259,43 +164,16 @@ class GeometricInterrupts(InterruptsBase):
         )
 
     def value(self, iteration: int) -> float:
-        """Calculate value of i-th interrupt.
-
-        Args:
-            iteration (int):
-                The iteration of the interrupt
-
-        Returns:
-            float: time of the i-th interrupt
-        """
-        return self.scale * self.factor**iteration
+        pass
 
     def initialize(self, t: float) -> float:
-        return self.next(t)
+        pass
 
     def next(self, t: float) -> float:
-        # determine minimal time we need to return
-        if self._t_next is None:
-            # get a time slightly below the first interrupt
-            t_min = self.scale * self.factor**-0.5
-        else:
-            # get a time slightly above the last returned interrupt
-            t_min = self._t_next * self.factor**0.5
-        # current time might have surpassed the estimate above
-        t_min = max(t, t_min)
-        # estimate (fractional) iteration number of current time point
-        i = np.log(t_min / self.scale) / np.log(self.factor)
-        # round up the fractional estimate and get associated interrupt time
-        self._t_next = self.scale * self.factor ** np.ceil(i)
-        return self._t_next
+        pass
 
 
 class RealtimeInterrupts(ConstantInterrupts):
-    """Interrupts spaced equidistantly in real time.
-
-    This spacing is only achieved approximately and depends on the initial value
-    set by `dt_initial` and the actual variation in computation speed.
-    """
 
     def __init__(self, duration: float | str, dt_initial: float = 0.01):
         """
@@ -323,26 +201,10 @@ class RealtimeInterrupts(ConstantInterrupts):
         )
 
     def initialize(self, t: float) -> float:
-        self._last_time = time.monotonic()
-        return super().initialize(t)
+        pass
 
     def next(self, t: float) -> float:
-        if self._last_time is None:
-            self._last_time = time.monotonic()
-        else:
-            # adapt time step
-            current_time = time.monotonic()
-            time_passed = current_time - self._last_time
-            if time_passed > 0:
-                # predict new time step, but limit it from below, to avoid problems with
-                # simulations where a single step takes a long time
-                dt_predict = max(1e-3, self.dt * self.duration / time_passed)
-                # use geometric average to provide some smoothing
-                self.dt = math.sqrt(self.dt * dt_predict)
-            else:
-                self.dt *= 2
-            self._last_time = current_time
-        return super().next(t)
+        pass
 
 
 InterruptData = InterruptsBase | int | float | str | Sequence[float] | NumericArray
@@ -365,15 +227,12 @@ def parse_interrupt(data: InterruptData) -> InterruptsBase:
         :class:`InterruptsBase`: An instance that represents the interrupt
     """
     if isinstance(data, InterruptsBase):
-        # is already the correct class
         return data
 
     if isinstance(data, (int, float)):
-        # is a number, so we assume a constant interrupt of that duration
         return ConstantInterrupts(data)
 
     if isinstance(data, str):
-        # a string is either a special geometric sequence of a time duration
         if data.startswith("geometric"):
             regex = r"geometric\(\s*([0-9.e+-]*)\s*,\s*([0-9.e+-]*)\s*\)"
             matches = re.search(regex, data, re.IGNORECASE)
@@ -386,10 +245,8 @@ def parse_interrupt(data: InterruptData) -> InterruptsBase:
         return RealtimeInterrupts(data)
 
     if hasattr(data, "__iter__"):
-        # a sequence is supposed to give fixed time points for interrupts
         return FixedInterrupts(data)
 
-    # anything else we cannot handle
     msg = f"Cannot parse interrupt data `{data}`"
     raise TypeError(msg)
 

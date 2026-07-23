@@ -1,7 +1,3 @@
-"""Cylindrical grids with azimuthal symmetry.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -28,39 +24,6 @@ if TYPE_CHECKING:
 
 
 class CylindricalSymGrid(GridBase):
-    r"""3-dimensional cylindrical grid assuming polar symmetry.
-
-    The polar symmetry implies that states only depend on the radial and axial
-    coordinates :math:`r` and :math:`z`, respectively. These are discretized uniformly,
-
-    .. math::
-        :nowrap:
-
-        \begin{align*}
-            r_i &= R_\mathrm{inner} + \left(i + \frac12\right) \Delta r
-            &&\quad \text{for} \quad i = 0, \ldots, N_r - 1
-            &&\quad \text{with} \quad
-                \Delta r = \frac{R_\mathrm{outer} - R_\mathrm{inner}}{N_r}
-        \\
-            z_j &= z_\mathrm{min} + \left(j + \frac12\right) \Delta z
-            &&\quad \text{for} \quad j = 0, \ldots, N_z - 1
-            &&\quad \text{with}
-                \quad \Delta z = \frac{z_\mathrm{max} - z_\mathrm{min}}{N_z}
-        \end{align*}
-
-    where :math:`R_\mathrm{outer}` is the outer radius of the grid,
-    :math:`R_\mathrm{inner}` corresponds to a possible inner radius (which is
-    zero by default), and :math:`z_\mathrm{min}` and :math:`z_\mathrm{max}` denote the
-    respective lower and upper bounds of the axial direction, so that
-    :math:`z_\mathrm{max} - z_\mathrm{min}` is the total height. The two axes are
-    discretized by :math:`N_r` and :math:`N_z` support points, respectively.
-
-    Warning:
-        The order of components in the vector and tensor fields defined on this grid are
-        still :math:`(r, \phi, z)`. To avoid any confusion it might thus be best to
-        access components by name instead of index, e.g., use  :code:`field['z']`
-        instead of :code:`field[2]`.
-    """
 
     c = CylindricalCoordinates()  # associated coordinates
     _axes_symmetric = (1,)  # the angular axis is not described
@@ -108,7 +71,6 @@ class CylindricalSymGrid(GridBase):
         self._periodic_z: bool = bool(periodic_z)  # might cast from np.bool_
         self._periodic = [False, self._periodic_z]
 
-        # radial discretization
         try:
             r_inner, r_outer = radius  # type: ignore
         except TypeError:
@@ -121,10 +83,8 @@ class CylindricalSymGrid(GridBase):
             msg = "Outer radius must be larger than inner radius"
             raise ValueError(msg)
 
-        # radial discretization
         rs, dr = discretize_interval(r_inner, r_outer, self.shape[0])
 
-        # axial discretization
         zs, dz = discretize_interval(*bounds_z, self.shape[1])
         assert np.isclose(zs[-1] + dz / 2, bounds_z[1])
 
@@ -134,14 +94,7 @@ class CylindricalSymGrid(GridBase):
 
     @property
     def state(self) -> dict[str, Any]:
-        """dict: all information required for reconstructing the grid"""
-        radius = self.axes_bounds[0][1]
-        return {
-            "radius": radius,
-            "bounds_z": self.axes_bounds[1],
-            "shape": self.shape,
-            "periodic_z": self._periodic_z,
-        }
+        pass
 
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> CylindricalSymGrid:  # type: ignore
@@ -170,51 +123,23 @@ class CylindricalSymGrid(GridBase):
         shape: Sequence[int],
         periodic: Sequence[bool],
     ) -> CylindricalSymGrid:
-        """
-        Args:
-            bounds (tuple):
-                Give the coordinate range for each axis. This should be a tuple of two
-                number (lower and upper bound) for each axis. The length of `bounds`
-                must be 2.
-            shape (tuple):
-                The number of support points for each axis. The length of `shape` needs
-                to be 2.
-            periodic (bool or list):
-                Specifies which axes possess periodic boundary conditions. The first
-                entry is ignored.
-
-        Returns:
-            :class:`CylindricalSymGrid`: grid representing the region chosen by bounds
-        """
-        radii, bounds_z = bounds
-        if radii[0] != 0:
-            msg = "Cylinders with hollow core are not implemented."
-            raise NotImplementedError(msg)
-        return cls(radii[1], bounds_z, shape, periodic_z=periodic[1])
+        pass
 
     @property
     def has_hole(self) -> bool:
-        """bool: whether the inner radius is larger than zero"""
-        return self.axes_bounds[0][0] > 0
+        pass
 
     @property
     def radius(self) -> float | tuple[float, float]:
-        """float: radius of the sphere"""
-        r_inner, r_outer = self.axes_bounds[0]
-        if r_inner == 0:
-            return r_outer
-        return r_inner, r_outer
+        pass
 
     @property
     def length(self) -> float:
-        """float: length of the cylinder"""
-        return self.axes_bounds[1][1] - self.axes_bounds[1][0]
+        pass
 
     @property
     def volume(self) -> float:
-        """float: total volume of the grid"""
-        r_inner, r_outer = self.axes_bounds[0]
-        return float(np.pi * self.length * (r_outer**2 - r_inner**2))
+        pass
 
     def get_random_point(
         self,
@@ -224,114 +149,17 @@ class CylindricalSymGrid(GridBase):
         coords: CoordsType = "cartesian",
         rng: np.random.Generator | None = None,
     ) -> FloatingArray:
-        """Return a random point within the grid.
-
-        Args:
-            boundary_distance (float):
-                The minimal distance this point needs to have from all boundaries.
-            avoid_center (bool):
-                Determines whether the boundary distance should also be kept from the
-                center, i.e., whether points close to the center are returned.
-            coords (str):
-                Determines the coordinate system in which the point is specified. Valid
-                values are `cartesian`, `cell`, and `grid`;
-                see :meth:`~pde.grids.base.GridBase.transform`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-
-        Returns:
-            :class:`~numpy.ndarray`: The coordinates of the point
-        """
-        rng = np.random.default_rng(rng)
-
-        # handle the boundary distance
-        r_inner, r_outer = self.axes_bounds[0]
-        r_min = r_inner + boundary_distance if avoid_center else r_inner
-        r_max = r_outer - boundary_distance
-        z_min = self.axes_bounds[1][0] + boundary_distance
-        z_max = self.axes_bounds[1][1] - boundary_distance
-        if r_max <= r_min or z_max <= z_min:
-            msg = "Random points would be too close to boundary"
-            raise RuntimeError(msg)
-
-        # create random point
-        r = np.sqrt(rng.uniform(r_min**2, r_max**2))
-        z = rng.uniform(z_min, z_max)
-        if coords == "cartesian":
-            φ = rng.uniform(0, 2 * np.pi)  # additional random angle
-            return self.c._pos_to_cart(np.array([r, φ, z]))
-
-        if coords == "cell":
-            return self.transform(np.array([r, z]), "grid", "cell")
-
-        if coords == "grid":
-            return np.array([r, z])
-
-        msg = f"Unknown coordinate system `{coords}`"
-        raise ValueError(msg)
+        pass
 
     def difference_vector(
         self, p1: FloatingArray, p2: FloatingArray, *, coords: CoordsType = "grid"
     ) -> FloatingArray:
-        return self._difference_vector(
-            p1, p2, coords=coords, periodic=self.periodic, axes_bounds=self.axes_bounds
-        )
+        pass
 
     def get_line_data(
         self, data: NumericArray, extract: str = "auto"
     ) -> dict[str, Any]:
-        """Return a line cut for the cylindrical grid.
-
-        Args:
-            data (:class:`~numpy.ndarray`):
-                The values at the grid points
-            extract (str):
-                Determines which cut is done through the grid. Possible choices
-                are (default is `cut_axial`):
-
-                * `cut_z` or `cut_axial`: values along the axial coordinate for
-                  :math:`r=0`.
-                * `project_z` or `project_axial`: average values for each axial
-                  position (radial average).
-                * `project_r` or `project_radial`: average values for each
-                  radial position (axial average)
-
-        Returns:
-            dict: A dictionary with information about the line cut, which is convenient
-            for plotting.
-        """
-        if extract == "auto":
-            extract = "cut_axial"
-
-        if extract == "cut_z" or extract == "cut_axial":
-            # do a cut along the z axis for r=0
-            axis = 1
-            data_y: NumericArray | tuple[NumericArray] = data[..., 0, :]
-            label_y = "Cut along z"
-
-        elif extract == "project_z" or extract == "project_axial":
-            # project on the axial coordinate (average radially)
-            axis = 1
-            data_y = (data.mean(axis=-2),)
-            label_y = "Projection onto z"
-
-        elif extract == "project_r" or extract == "project_radial":
-            # project on the radial coordinate (average axially)
-            axis = 0
-            data_y = (data.mean(axis=-1),)
-            label_y = "Projection onto r"
-
-        else:
-            msg = f"Unknown extraction method {extract}"
-            raise ValueError(msg)
-
-        return {
-            "data_x": self.axes_coords[axis],
-            "data_y": data_y,
-            "extent_x": self.axes_bounds[axis],
-            "label_x": self.axes[axis],
-            "label_y": label_y,
-        }
+        pass
 
     def get_image_data(self, data: NumericArray) -> dict[str, Any]:
         """Return a 2d-image of the data.
@@ -365,36 +193,11 @@ class CylindricalSymGrid(GridBase):
     def iter_mirror_points(
         self, point: NumericArray, with_self: bool = False, only_periodic: bool = True
     ) -> Generator:
-        """Generates all mirror points corresponding to `point`
-
-        Args:
-            point (:class:`~numpy.ndarray`):
-                The point within the grid
-            with_self (bool):
-                Whether to include the point itself
-            only_periodic (bool):
-                Whether to only mirror along periodic axes
-
-        Returns:
-            A generator yielding the coordinates that correspond to mirrors
-        """
-        point = np.asanyarray(point, dtype=np.double)
-
-        if with_self:
-            yield point
-
-        if not only_periodic or self._periodic_z:
-            yield point - np.array([self.length, 0, 0])
-            yield point + np.array([self.length, 0, 0])
+        pass
 
     @cached_property()
     def cell_volume_data(self) -> tuple[NumericArray, float]:
-        """:class:`~numpy.ndarray`: the volumes of all cells."""
-        dr, dz = self.discretization
-        rs = self.axes_coords[0]
-        r_vols = 2 * np.pi * dr * rs
-        # same as r_vols = np.pi * ((rs + dr / 2) ** 2 - (rs - dr / 2)**2)
-        return (r_vols, dz)
+        pass
 
     def get_cartesian_grid(
         self, mode: Literal["valid", "full"] = "valid"
@@ -411,7 +214,6 @@ class CylindricalSymGrid(GridBase):
         Returns:
             :class:`pde.grids.cartesian.CartesianGrid`: The requested grid
         """
-        # Pick the grid instance
         radius_outer = self.axes_bounds[0][1]
         if mode == "valid":
             bounds = radius_outer / np.sqrt(2)
@@ -421,7 +223,6 @@ class CylindricalSymGrid(GridBase):
             msg = f"Unsupported mode `{mode}`"
             raise ValueError(msg)
 
-        # determine the Cartesian grid
         num = round(bounds / self.discretization[0])
         grid_bounds = [(-bounds, bounds), (-bounds, bounds), self.axes_bounds[1]]
         grid_shape = 2 * num, 2 * num, self.shape[1]
@@ -443,13 +244,11 @@ class CylindricalSymGrid(GridBase):
             raise ValueError(msg)
 
         if indices[0] == 0:
-            # return a radial grid
             from .spherical import PolarSymGrid
 
             return PolarSymGrid(self.radius, self.shape[0])
 
         if indices[0] == 1:
-            # return a Cartesian grid along the z-axis
             subgrid = CartesianGrid(
                 bounds=[self.axes_bounds[1]],
                 shape=self.shape[1],

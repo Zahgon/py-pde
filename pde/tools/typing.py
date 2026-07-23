@@ -1,20 +1,3 @@
-"""Provides support for mypy type checking of the package.
-
-.. autosummary::
-   :nosignatures:
-
-   OperatorInfo
-   OperatorImplType
-   OperatorFactory
-   OperatorType
-   CellVolume
-   VirtualPointEvaluator
-   GhostCellSetter
-   DataSetter
-   StepperHook
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -31,30 +14,23 @@ if TYPE_CHECKING:
     from ..fields import DataFieldBase, FieldCollection
     from ..grids.base import GridBase
 
-# types for single numbers:
 Real = int | float  # a real number (no complex number allowed)
 Number = Real | complex | np.number  # any number, including complex numbers
 
-# array types:
 NumericArray = np.ndarray[Any, np.dtype[np.number]]  # array of int, real, or complex
 NumberOrArray = Number | NumericArray  # number or array of numbers (incl complex)
 InexactArray = np.ndarray[Any, np.dtype[np.inexact]]  # array of real or complex numbers
-# a floating number or an array of floating (no integers and no complex numbers)
 FloatingArray = np.ndarray[Any, np.dtype[np.floating]]  # array of real numbers
 FloatOrArray = float | np.ndarray[Any, np.dtype[np.floating]]
 
-# generic array types that work for various fields or arrays
 TField = TypeVar("TField", "FieldCollection", "DataFieldBase")
-# the following generic array type also supports torch.Tensor and jax.Array
 NativeArray = Union[NumericArray, "Tensor", "Array"]
 TNativeArray = TypeVar("TNativeArray", NumericArray, "Tensor", "Array")
 
-# generic array types that work for various fields or arrays
 TFunc = TypeVar("TFunc", bound=Callable)
 
 
 class OperatorInfo(NamedTuple):
-    """Stores information about an operator."""
 
     factory: OperatorFactory
     rank_in: int
@@ -62,7 +38,6 @@ class OperatorInfo(NamedTuple):
     name: str = ""  # attach a unique name to help caching
 
 
-# operators act on an array and either return result or write it into supplied array
 OperatorImplType = (
     Callable[[TNativeArray], TNativeArray]
     | Callable[[TNativeArray, TNativeArray], TNativeArray]
@@ -73,7 +48,6 @@ BinaryOperatorImplType = Callable[
 
 
 class OperatorFactory(Protocol):
-    """A factory function that creates an operator for a particular grid."""
 
     def __call__(self, grid: GridBase, **kwargs) -> OperatorImplType:
         """Create the operator.
@@ -85,7 +59,6 @@ class OperatorFactory(Protocol):
 
 
 class OperatorType(Protocol, Generic[TNativeArray]):
-    """An operator that acts on an array."""
 
     def __call__(
         self,
@@ -175,10 +148,6 @@ class StepperHook(Protocol, Generic[TNativeArray]):
 
 
 class StepperType(Protocol):
-    """General stepping-function type working with py-pde fields.
-
-    Instances of this protocol are typically created by solver objects.
-    """
 
     def __call__(self, state: TField, t_start: float, t_end: float) -> float:
         """Advance the state given as a field.
@@ -197,7 +166,6 @@ class StepperType(Protocol):
 
 
 class InnerStepperType(Protocol):
-    """General backend-level stepping-function type working with numpy arrays."""
 
     def __call__(self, state_data: NumericArray, t_start: float, t_end: float) -> float:
         """Advance the state given as a numpy array.

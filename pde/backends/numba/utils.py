@@ -1,19 +1,3 @@
-"""Defines utilities for the numba backend.
-
-.. autosummary::
-   :nosignatures:
-
-   make_get_valid
-   make_get_arr_1d
-   numba_environment
-   jit
-   make_array_constructor
-   numba_dict
-   get_common_numba_dtype
-   random_seed
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -41,40 +25,11 @@ if TYPE_CHECKING:
     from ...grids.base import GridBase
     from ...tools.typing import Number, TFunc
 
-# numba version as a list of integers
 NUMBA_VERSION = [int(v) for v in nb.__version__.split(".")[:2]]
 
 
 def make_get_valid(grid: GridBase) -> Callable[[NumericArray], NumericArray]:
-    """Create a function to extract the valid part of a full data array.
-
-    Args:
-        grid (:class:`~pde.grids.base.GridBase`):
-            The grid for which the function is created
-
-    Returns:
-        callable: Mapping a numpy array containing the full data of the grid to a
-            numpy array of only the valid data
-    """
-    num_axes = grid.num_axes
-
-    @register_jitable
-    def get_valid(data_full: NumericArray) -> NumericArray:
-        """Return valid part of the data (without ghost cells)
-
-        Args:
-            data_full (:class:`~numpy.ndarray`):
-                The array with ghost cells from which the valid data is extracted
-        """
-        if num_axes == 1:
-            return data_full[..., 1:-1]
-        if num_axes == 2:
-            return data_full[..., 1:-1, 1:-1]
-        if num_axes == 3:
-            return data_full[..., 1:-1, 1:-1, 1:-1]
-        raise NotImplementedError
-
-    return get_valid  # type: ignore
+    pass
 
 
 def make_get_arr_1d(
@@ -100,7 +55,6 @@ def make_get_arr_1d(
     assert 0 <= axis < dim
     ResultType = tuple[NumericArray, int, tuple]
 
-    # extract the correct indices
     if dim == 1:
 
         def get_arr_1d(arr: NumericArray, idx: tuple[int, ...]) -> ResultType:
@@ -164,16 +118,6 @@ def make_get_arr_1d(
 
 
 class Counter:
-    """Helper class for implementing JIT_COUNT.
-
-    We cannot use a simple integer for this, since integers are immutable, so if one
-    imports JIT_COUNT from this module it would always stay at the fixed value it had
-    when it was first imported. The workaround would be to import the symbol every time
-    the counter is read, but this is error-prone. Instead, we implement a thin wrapper
-    class around an int, which only supports reading and incrementing the value. Since
-    this object is now mutable it can be used easily. A disadvantage is that the object
-    needs to be converted to int before it can be used in most expressions.
-    """
 
     def __init__(self, value: int = 0):
         self._counter = value
@@ -195,7 +139,6 @@ class Counter:
         return str(self._counter)
 
 
-# global variable counting the number of compilations
 JIT_COUNT = Counter()
 
 
@@ -214,7 +157,6 @@ def numba_environment(backend: NumbaBackend | None = None) -> dict[str, Any]:
         backend = get_backend("numba")  # type: ignore
     assert isinstance(backend, NumbaBackend)
 
-    # determine whether Nvidia Cuda is available
     try:
         from numba import cuda
 
@@ -222,7 +164,6 @@ def numba_environment(backend: NumbaBackend | None = None) -> dict[str, Any]:
     except ImportError:
         cuda_available = False
 
-    # determine whether AMD ROC is available
     try:
         from numba import roc
 
@@ -230,11 +171,9 @@ def numba_environment(backend: NumbaBackend | None = None) -> dict[str, Any]:
     except ImportError:
         roc_available = False
 
-    # determine threading layer
     try:
         threading_layer = nb.threading_layer()
     except ValueError:
-        # threading layer was not initialized, so compile a mock function
         @nb.njit("i8()", parallel=True)
         def f():
             s = 0
@@ -285,10 +224,7 @@ def flat_idx(arr: NumericArray, i: int) -> Number:
 
 @nb_overload(flat_idx)
 def ol_flat_idx(arr, i):
-    """Helper function allowing indexing of scalars as if they arrays."""
-    if isinstance(arr, nb.types.Number):
-        return lambda arr, i: arr
-    return lambda arr, i: arr.flat[i]
+    pass
 
 
 @decorator_arguments
@@ -319,26 +255,19 @@ def jit(
         Function that will be compiled using numba
     """
     if backend is None:
-        # default fallback
         backend: NumbaBackend = get_backend("numba")  # type: ignore
     assert isinstance(backend, NumbaBackend)
 
     if is_jitted(function):
         return function
 
-    # prepare the compilation arguments
     if backend._config_parameter("fastmath", None) is True:
-        # enable some (but not all) fastmath flags. We skip the flags that affect
-        # handling of infinities and NaN for safety by default. Use "fast" to enable all
-        # fastmath flags; see https://llvm.org/docs/LangRef.html#fast-math-flags
         kwargs.setdefault("fastmath", {"nsz", "arcp", "contract", "afn", "reassoc"})
     else:
         kwargs.setdefault("fastmath", backend._config_parameter("fastmath"))
     kwargs.setdefault("debug", backend._config_parameter("debug", False))
-    # make sure parallel numba is only enabled in restricted cases
     kwargs["parallel"] = parallel and backend.use_multithreading()
 
-    # log some details
     logger = logging.getLogger(__name__)
     name = getattr(function, "__name__", "<anonymous function>")
     if kwargs["parallel"]:
@@ -346,14 +275,12 @@ def jit(
     else:
         logger.info("Compile `%s` with parallel=True", name)
 
-    # increase the compilation counter by one
     JIT_COUNT.increment()
 
     return nb.jit(signature, **kwargs)(function)  # type: ignore
 
 
 if nb.config.DISABLE_JIT:
-    # dummy function that creates a ctypes pointer
     def address_as_void_pointer(addr):
         """Returns a void pointer from a given memory address.
 
@@ -374,7 +301,6 @@ if nb.config.DISABLE_JIT:
         return ctypes.cast(addr, ctypes.c_void_p)
 
 else:
-    # actually useful function that creates a numba pointer
     @nb.extending.intrinsic
     def address_as_void_pointer(typingctx, src):
         """Returns a void pointer from a given memory address.
@@ -397,7 +323,7 @@ else:
         sig = types.voidptr(src)
 
         def codegen(cgctx, builder, sig, args):
-            return builder.inttoptr(args[0], cgutils.voidptr_t)
+            pass
 
         return sig, codegen
 
@@ -420,11 +346,7 @@ def make_array_constructor(arr: NumericArray) -> Callable[[], NumericArray]:
 
     @register_jitable
     def array_constructor() -> NumericArray:
-        """Helper that reconstructs the array from the pointer and structural info."""
-        data: NumericArray = nb.carray(address_as_void_pointer(data_addr), shape, dtype)
-        if strides is not None:
-            data = np.lib.stride_tricks.as_strided(data, shape, strides)
-        return data
+        pass
 
     return array_constructor  # type: ignore
 

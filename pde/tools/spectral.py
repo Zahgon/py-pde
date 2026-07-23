@@ -1,13 +1,3 @@
-"""Functions making use of spectral decompositions.
-
-.. autosummary::
-   :nosignatures:
-
-   make_colored_noise
-   make_correlated_noise
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -75,37 +65,23 @@ def _make_isotropic_correlated_noise(
     dtype = np.dtype(dtype)
     ret_complex = issubclass(dtype.type, np.complexfloating)
 
-    # extract some information about the grid
     dim = len(shape)
     dx_arr = np.broadcast_to(discretization, (dim,))
 
-    # prepare wave vectors
     k2s = np.array(0)
     for i in range(dim):
         k = np.fft.fftfreq(shape[i], dx_arr[i])
         k2s = np.add.outer(k2s, k**2)
 
-    # scaling of all modes with k != 0
     k2s.flat[0] = 1
 
-    # use a complex FFT to calculate the noise correlation
     S_k = corr_spectrum(k2s)
     S_k.flat[0] = 0
     S_k = S_k / np.sum(S_k) * (np.prod(shape) ** 2)
     scaling = np.sqrt(S_k)
 
     def noise_corr() -> NumericArray:
-        """Return array of correlated noise."""
-        # initialize uncorrelated random field in reciprocal space
-        arr: NumericArray = rng.normal(size=shape) + 1j * rng.normal(size=shape)
-        # scale frequency according to transformed correlation function
-        arr *= scaling
-        # backward transform to return to real space
-        res = np_ifftn(arr, s=shape, axes=range(dim))
-        # return data of the correct type
-        if ret_complex:
-            return res.astype(dtype)  # type: ignore
-        return res.real.astype(dtype)  # type: ignore
+        pass
 
     return noise_corr
 
@@ -185,11 +161,9 @@ def make_correlated_noise(
     dtype = np.dtype(dtype)
 
     if correlation == "none" or correlation == "delta":
-        # no correlation
         corr_spectrum = None
 
     elif correlation == "gaussian":
-        # gaussian correlation function with length scale `length_scale`
         length_scale = kwargs.pop("length_scale", 1)
         if length_scale == 0:
             corr_spectrum = None
@@ -204,7 +178,6 @@ def make_correlated_noise(
                 return np.exp(-0.5 * length_scale**2 * k2s)
 
     elif correlation == "power law":
-        # power law correlation function with `exponent`
         exponent = kwargs.pop("exponent", 0)
         if exponent == 0:
             corr_spectrum = None
@@ -219,7 +192,6 @@ def make_correlated_noise(
                 return k2s ** (exponent / 4)
 
     elif correlation == "cosine":
-        # cosine correlation function with a dominant mode scale `length_scale`
         length_scale = kwargs.pop("length_scale", 1)
         sharpness = kwargs.pop("sharpness", 10)
         sharpness2 = sharpness**2
@@ -240,24 +212,18 @@ def make_correlated_noise(
         _logger.warning("Unused arguments: %s", list(kwargs))
 
     if corr_spectrum is None:
-        # fast case of uncorrelated white noise
         if issubclass(dtype.type, np.complexfloating):
 
             def noise_normal():
-                """Return complex array of uncorrelated noise."""
-                real_part = rng.normal(size=shape)
-                imag_part = rng.normal(size=shape)
-                return (real_part + 1j * imag_part).astype(dtype)
+                pass
 
         else:
 
             def noise_normal():
-                """Return real array of uncorrelated noise."""
-                return rng.normal(size=shape).astype(dtype)
+                pass
 
         return noise_normal
 
-    # standard case of correlated noise
     return _make_isotropic_correlated_noise(
         shape,
         corr_spectrum=corr_spectrum,
@@ -274,79 +240,4 @@ def make_colored_noise(
     scale: float = 1,
     rng: np.random.Generator | None = None,
 ) -> Callable[[], NumericArray]:
-    r"""Return a function creating an array of random values that obey.
-
-    .. math::
-        \langle c(\boldsymbol k) c(\boldsymbol k’) \rangle =
-            \Gamma^2 |\boldsymbol k|^\nu \delta(\boldsymbol k-\boldsymbol k’)
-
-    in spectral space on a Cartesian grid. The special case :math:`\nu = 0` corresponds
-    to white noise. For simplicity, the correlations respect periodic boundary
-    conditions.
-
-    Args:
-        shape (tuple of ints):
-            Number of supports points in each spatial dimension. The number of the list
-            defines the spatial dimension.
-        dx (float or list of floats):
-            Discretization along each dimension. A uniform discretization in each
-            direction can be indicated by a single number.
-        exponent:
-            Exponent :math:`\nu` of the power spectrum
-        scale:
-            Scaling factor :math:`\Gamma` determining noise strength
-        rng (:class:`~numpy.random.Generator`):
-            Random number generator (default: :func:`~numpy.random.default_rng()`)
-
-    Returns:
-        callable: a function returning a random realization
-    """
-    # deprecated since 2025-04-04
-    warnings.warn(
-        "`make_colored_noise` is deprecated. Use `make_correlated_noise` with "
-        "correlation='power law' instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    rng = np.random.default_rng(rng)
-
-    # extract some information about the grid
-    dim = len(shape)
-    dx = np.broadcast_to(dx, (dim,))
-
-    if exponent == 0:
-        # fast case of white noise
-        def noise_normal():
-            """Return array of colored noise."""
-            return scale * rng.normal(size=shape)
-
-        return noise_normal
-
-    # deal with colored noise in the following
-
-    # prepare wave vectors
-    k2s = np.array(0)
-    for i in range(dim):
-        if i == dim - 1:
-            k = np.fft.rfftfreq(shape[i], dx[i])
-        else:
-            k = np.fft.fftfreq(shape[i], dx[i])
-        k2s = np.add.outer(k2s, k**2)
-
-    # scaling of all modes with k != 0
-    k2s.flat[0] = 1.0
-    scaling: NumericArray = scale * k2s ** (0.25 * exponent)
-    scaling.flat[0] = 0.0
-
-    def noise_colored() -> NumericArray:
-        """Return array of colored noise."""
-        # random field
-        arr: NumericArray = rng.normal(size=shape)
-        # forward transform
-        arr = np_rfftn(arr)
-        # scale according to frequency
-        arr *= scaling  # type: ignore
-        # backwards transform
-        return np_irfftn(arr, s=shape, axes=range(dim))  # type: ignore
-
-    return noise_colored
+    pass

@@ -1,9 +1,3 @@
-"""
-Defines a PDE class implementing a
-`reaction-diffusion system <https://en.wikipedia.org/wiki/Reaction-diffusion_system>`_.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -22,16 +16,6 @@ if TYPE_CHECKING:
 
 
 class ReactionDiffusionPDE(PDE):
-    r"""Reaction-diffusion equation
-
-    The equation being solved reads
-
-    .. math::
-        \partial_t c_i = D_i \partial_\alpha^2 c_i + s_i(\{c_j\}, t)
-
-    where `c_i` are the concentration fields, :math:`D_i` are the diffusivities, and
-    :math:`s_i` are sink/source terms that account for chemical reactions.
-    """
 
     @fill_in_docstring
     def __init__(
@@ -99,7 +83,6 @@ class ReactionDiffusionPDE(PDE):
                 multiprocessing, setting the same generator in all processes might yield
                 unintended correlations in the simulation results.
         """
-        # define all the variables
         if len(variables) != len(set(variables)):
             msg = "Variable names are not unique"
             raise ValueError(msg)
@@ -107,7 +90,6 @@ class ReactionDiffusionPDE(PDE):
         dim = len(variables)
         diffusivity = np.broadcast_to(diffusivity, (dim,))
 
-        # prepare sources dictionary
         if isinstance(sources, dict):
             sources = sources.copy()  # we want to modify the dict below
         elif len(sources) != dim:
@@ -116,7 +98,6 @@ class ReactionDiffusionPDE(PDE):
         else:
             sources = dict(zip(variables, sources, strict=True))
 
-        # prepare the right hand side
         rhs = {
             v: f"{d} * laplace({v}) + {sources.pop(v, '0')}"
             for v, d in zip(variables, diffusivity, strict=True)
@@ -124,7 +105,6 @@ class ReactionDiffusionPDE(PDE):
         if sources:
             self._logger.warning("Unused `sources` entries: %s", sources)
 
-        # initialize the PDE class
         super().__init__(
             rhs=rhs,
             bc=bc,

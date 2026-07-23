@@ -1,6 +1,3 @@
-"""
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -17,7 +14,6 @@ if TYPE_CHECKING:
 
 
 class BipolarCoordinates(CoordinatesBase):
-    """2-dimensional bipolar coordinates."""
 
     dim = 2
     axes = ["σ", "τ"]
@@ -58,29 +54,13 @@ class BipolarCoordinates(CoordinatesBase):
         return np.stack((σ, τ), axis=-1)
 
     def _mapping_jacobian(self, points: FloatingArray) -> FloatingArray:
-        σ, τ = points[..., 0], points[..., 1]
-
-        sinσ = np.sin(σ)
-        cosσ = np.cos(σ)
-        sinhτ = np.sinh(τ)
-        coshτ = np.cosh(τ)
-        factor = self.scale_parameter * (cosσ - coshτ) ** -2
-
-        return factor * np.array(  # type: ignore
-            [
-                [-sinσ * sinhτ, 1 - cosσ * coshτ],
-                [cosσ * coshτ - 1, -sinσ * sinhτ],
-            ]
-        )
+        pass
 
     def _volume_factor(self, points: FloatingArray) -> ArrayLike:
-        σ, τ = points[..., 0], points[..., 1]
-        return self.scale_parameter**2 * (np.cosh(τ) - np.cos(σ)) ** -2
+        pass
 
     def _scale_factors(self, points: FloatingArray) -> FloatingArray:
-        σ, τ = points[..., 0], points[..., 1]
-        sf = self.scale_parameter / (np.cosh(τ) - np.cos(σ))
-        return np.array([sf, sf])
+        pass
 
     def _basis_rotation(self, points: FloatingArray) -> FloatingArray:
         σ, τ = points[..., 0], points[..., 1]

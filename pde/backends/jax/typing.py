@@ -1,15 +1,3 @@
-"""Provides support for mypy type checking of the module.
-
-.. autosummary::
-   :nosignatures:
-
-   JaxOperatorType
-   JaxDataSetter
-   JaxGhostCellSetter
-   JaxVirtualPointEvaluator
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -20,7 +8,6 @@ if TYPE_CHECKING:
 
 
 class JaxOperatorType(Protocol):
-    """An operator that acts on an array."""
 
     def __call__(
         self,
@@ -73,7 +60,6 @@ class JaxVirtualPointEvaluator(Protocol):
 
 
 class JaxInnerStepperType(Protocol):
-    """General backend-level stepping-function type working with jax arrays."""
 
     def __call__(
         self, state_data: Array, t_start: float, t_end: float

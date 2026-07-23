@@ -1,14 +1,3 @@
-"""Methods for automatic transformation of docstrings.
-
-.. autosummary::
-   :nosignatures:
-
-   get_text_block
-   replace_in_docstring
-   fill_in_docstring
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -21,7 +10,6 @@ if TYPE_CHECKING:
     from .typing import TFunc
 
 DOCSTRING_REPLACEMENTS = {
-    # description of function arguments
     "ARG_BOUNDARIES_INSTANCE": """
         Specifies the boundary conditions applied to the field. This must be an
         instance of :class:`~pde.grids.boundaries.axes.BoundariesList`, which can be
@@ -71,7 +59,6 @@ DOCSTRING_REPLACEMENTS = {
         special value 'automatic' determines the range from the range of scalar
         values.
         """,
-    # descriptions of the discretization and the symmetries
     "DESCR_CYLINDRICAL_GRID": r"""
         The cylindrical grid assumes polar symmetry, so that fields only depend
         on the radial coordinate `r` and the axial coordinate `z`. Here, the
@@ -97,7 +84,6 @@ DOCSTRING_REPLACEMENTS = {
         the outer boundary is given by
         :math:`r_\mathrm{max} = r_\mathrm{min} + N_r \Delta r`.
         """,
-    # notes in the docstring
     "WARNING_EXEC": r"""
         This implementation uses :func:`exec` and should therefore not be used
         in a context where malicious input could occur.
@@ -112,16 +98,7 @@ DOCSTRING_REPLACEMENTS = {k: v[1:-1] for k, v in DOCSTRING_REPLACEMENTS.items()}
 
 
 def get_text_block(identifier: str) -> str:
-    """Return a single text block.
-
-    Args:
-        identifier (str): The name of the text block
-
-    Returns:
-        str: the text block as one long line.
-    """
-    raw_text = DOCSTRING_REPLACEMENTS[identifier]
-    return "".join(textwrap.dedent(raw_text))
+    pass
 
 
 def replace_in_docstring(
@@ -138,21 +115,13 @@ def replace_in_docstring(
     Returns:
         callable: The function with the modified docstring
     """
-    # initialize textwrapper for formatting docstring
 
     def repl(matchobj) -> str:
-        """Helper function replacing token in docstring.
-
-        Args:
-            matchobj: The regex match object
-        """
-        bare_text = textwrap.dedent(value).strip()
-        return textwrap.indent(bare_text, matchobj.group(1))
+        pass
 
     if docstring is None:
         docstring = f.__doc__
 
-    # replace the token with the correct indentation
     f.__doc__ = re.sub(
         f"^([ \t]*){token}",
         repl,
@@ -164,31 +133,4 @@ def replace_in_docstring(
 
 
 def fill_in_docstring(f: TFunc) -> TFunc:
-    """Decorator that replaces text in the docstring of a function.
-
-    Args:
-        f: The function to decorate
-    """
-    tw = textwrap.TextWrapper(
-        width=80, expand_tabs=True, replace_whitespace=True, drop_whitespace=True
-    )
-
-    def repl(matchobj, value: str) -> str:
-        """Helper function replacing token in docstring.
-
-        Args:
-            matchobj: The regex match object
-            value: The replacement value
-        """
-        tw.initial_indent = tw.subsequent_indent = matchobj.group(1)
-        return tw.fill(textwrap.dedent(value))
-
-    for name, value in DOCSTRING_REPLACEMENTS.items():
-        token = "{" + name + "}"
-        f.__doc__ = re.sub(
-            f"^([ \t]*){token}",
-            partial(repl, value=value),
-            f.__doc__,  # type: ignore
-            flags=re.MULTILINE,
-        )
-    return f
+    pass

@@ -1,7 +1,3 @@
-"""Defines base class of backends that implement computations.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -63,11 +59,6 @@ TValue = TypeVar("TValue")
 
 
 class BackendBase(Generic[TNativeArray]):
-    """Basic backend from which all other backends inherit.
-
-    The generic type parameter `TNativeArray` determines the type of the native data
-    representation of the backend.
-    """
 
     implementation: str = "undefined"
     """str: The name of the python module that is used to implement this backend. This
@@ -139,7 +130,6 @@ class BackendBase(Generic[TNativeArray]):
             **kwargs: Additional arguments for subclass initialization
         """
         super().__init_subclass__(**kwargs)
-        # create logger for this specific field class
         cls._logger = _base_logger.getChild(cls.__qualname__)
         cls._operators = defaultdict(dict)
 
@@ -219,22 +209,7 @@ class BackendBase(Generic[TNativeArray]):
     def _apply_function(
         self, func: Callable, *values: NumericArray, **kwargs
     ) -> NumericArray:
-        r"""Apply a native function to numpy data and return result.
-
-        Args:
-            func (callable):
-                The function defined in the native space of the backend
-            *values (:class:`~numpy.ndarray`):
-                The array data that is fed to the function
-            **kwargs:
-                Additional arguments that are forwarded to the function call
-
-        Returns:
-            :class:`~numpy.ndarray`: The result as a numpy array
-        """
-        values_native = [self.numpy_to_native(value) for value in values]
-        res_native = func(*values_native, **kwargs)
-        return self.native_to_numpy(res_native)
+        pass
 
     def _apply_operator(
         self, func: Callable, *values: NumericArray, out: NumericArray, **kwargs
@@ -310,9 +285,7 @@ class BackendBase(Generic[TNativeArray]):
             return factor_func_arg
 
         if factory_func is None:
-            # method is used as a decorator, so return the helper function
             return register_operator
-        # method is used directly
         register_operator(factory_func)
         return None
 
@@ -323,11 +296,9 @@ class BackendBase(Generic[TNativeArray]):
             grid_id (:class:`~pde.grid.base.GridBase` or its type):
                 Grid or grid class for which the operators need to be returned
         """
-        # determine all classes that are relevant to the grid
         grid_cls = grid_id if inspect.isclass(grid_id) else grid_id.__class__
         grid_classes = inspect.getmro(grid_cls)[:-1]  # type: ignore
 
-        # get all operators registered on the class from all relevant backends and grids
         operators = set()
         for backend_cls in inspect.getmro(self.__class__)[:-1]:
             operators_dict = getattr(backend_cls, "_operators", {})
@@ -357,17 +328,14 @@ class BackendBase(Generic[TNativeArray]):
             return operator
         assert isinstance(operator, str)
 
-        # determine all classes that are relevant to the grid
         grid_classes = inspect.getmro(grid.__class__)[:-1]
 
-        # look for operators on all parent backend and grid classes (except `object`)
         for backend_cls in inspect.getmro(self.__class__)[:-1]:
             operators_dict = getattr(backend_cls, "_operators", {})
             for grid_cls in grid_classes:
                 if grid_cls in operators_dict and operator in operators_dict[grid_cls]:
                     return operators_dict[grid_cls][operator]  # type: ignore
 
-        # throw an error since operator was not found
         msg = (
             f"Backend `{self.name}` does not define operator '{operator}' for grid "
             f"`{grid.__class__.__name__}`. Defined operators are: "
@@ -431,53 +399,10 @@ class BackendBase(Generic[TNativeArray]):
     def make_data_setter(
         self, grid: GridBase, rank: int, bcs: BoundariesBase | None = None
     ) -> DataSetter:
-        """Create a function to set the valid part of a full data array.
-
-        Args:
-            grid (:class:`~pde.grid.base.GridBase`):
-                Grid for which the data setter is defined
-            rank (int):
-                Rank of the data represented on the grid
-            bcs (:class:`~pde.grids.boundaries.axes.BoundariesBase`, optional):
-                If supplied, the returned function also enforces boundary conditions by
-                setting the ghost cells to the correct values
-
-        Returns:
-            callable:
-                Takes two numpy arrays, setting the valid data in the first one, using
-                the second array. The arrays need to be allocated already and they need
-                to have the correct dimensions, which are not checked. If `bcs` are
-                given, a third argument is allowed, which sets arguments for the BCs.
-        """
-        # Deprecated since 2026-05-08
-        warnings.warn(
-            "`make_data_setter` is deprecated. Use `make_valid_data_setter` or "
-            "`make_full_data_setter` instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        if bcs is None:
-            return self.make_valid_data_setter(grid, rank)
-        return self.make_full_data_setter(bcs)
+        pass
 
     def make_integrator(self, grid: GridBase) -> Callable[[TNativeArray], TNativeArray]:
-        """Return function that integrates discretized data over a grid.
-
-        Note that this function takes and returns data in the native representation of
-        the backend. If this function is used in a multiprocessing run (using MPI), the
-        integrals are performed on all subgrids and then accumulated. Each process then
-        receives the same value representing the global integral.
-
-        Args:
-            grid (:class:`~pde.grid.base.GridBase`):
-                Grid for which the operator is needed
-
-        Returns:
-            A function that takes a numpy array and returns the integral with the
-            correct weights given by the cell volumes.
-        """
-        msg = f"Integrator not defined for backend {self.name}"
-        raise NotImplementedError(msg)
+        pass
 
     def make_operator_no_bc(
         self,
@@ -516,7 +441,6 @@ class BackendBase(Generic[TNativeArray]):
             signature (arr: NumericArray, out: NumericArray), so they `out` array need
             to be supplied explicitly.
         """
-        # determine the operator for the chosen backend
         operator_info = self.get_operator_info(grid, operator)
         return operator_info.factory(grid, **kwargs)
 
@@ -610,45 +534,14 @@ class BackendBase(Generic[TNativeArray]):
         fill: Number | None = None,
         with_ghost_cells: bool = False,
     ) -> Callable[[FloatingArray, NumericArray], NumberOrArray]:
-        r"""Returns a function that can be used to interpolate values.
-
-        Args:
-            field (:class:`~pde.fields.datafield_base.DataFieldBase`):
-                Field for which the interpolator is defined
-            fill (Number, optional):
-                Determines how values out of bounds are handled. If `None`, a
-                `ValueError` is raised when out-of-bounds points are requested.
-                Otherwise, the given value is returned.
-            with_ghost_cells (bool):
-                Flag indicating that the interpolator should work on the full data array
-                that includes values for the ghost points. If this is the case, the
-                boundaries are not checked and the coordinates are used as is.
-
-        Returns:
-            A function which returns interpolated values when called with arbitrary
-            positions within the space of the grid.
-        """
-        msg = f"Interpolator not defined for backend {self.name}"
-        raise NotImplementedError(msg)
+        pass
 
     def make_pde_rhs(
         self,
         eq: PDEBase,
         state: TField,
     ) -> Callable[[TNativeArray, float], TNativeArray]:
-        """Return a function for evaluating the right hand side of the PDE.
-
-        Args:
-            eq (:class:`~pde.pdes.base.PDEBase`):
-                The object describing the differential equation
-            state (:class:`~pde.fields.FieldBase`):
-                An example for the state from which information can be extracted
-
-        Returns:
-            Function returning deterministic part of the right hand side of the PDE
-        """
-        msg = f"PDE right hand side not defined for backend {self.name}"
-        raise NotImplementedError(msg)
+        pass
 
     def make_expression_function(
         self,
@@ -678,26 +571,7 @@ class BackendBase(Generic[TNativeArray]):
     def make_mpi_synchronizer(
         self, operator: int | str = "MAX"
     ) -> Callable[[float], float]:
-        """Return function that synchronizes values between multiple MPI processes.
-
-        Warning:
-            The default implementation does not synchronize anything. This is simply a
-            hook, which can be used by backends that support MPI
-
-        Args:
-            operator (str or int):
-                Flag determining how the value from multiple nodes is combined.
-                Possible values include "MAX", "MIN", and "SUM".
-
-        Returns:
-            Function that can be used to synchronize values across nodes
-        """
-        # Assume serial run, which does not require synchronization
-
-        def synchronize_value(value: float) -> float:
-            return value
-
-        return synchronize_value
+        pass
 
     def make_gaussian_noise(
         self, field: TField, *, rng: np.random.Generator
@@ -714,30 +588,4 @@ class BackendBase(Generic[TNativeArray]):
         raise NotImplementedError
 
     def make_stepper(self, solver: SolverBase, state: TField) -> StepperType:
-        """Create a field-based stepping function for a given solver.
-
-        Args:
-            solver (:class:`~pde.solvers.base.SolverBase`):
-                The solver instance, which determines how the stepper is constructed
-            state (:class:`~pde.fields.base.FieldBase`):
-                An example for the state from which the grid and other information can
-                be extracted
-
-        Returns:
-            Function that can be called to advance the `state` from time `t_start` to
-            time `t_end`.
-        """
-        if self.copy_data:
-            self._logger.warning(
-                "Backend requires that data is copied, so it likely needs to implement "
-                "its own `make_stepper` method to control data."
-            )
-
-        inner_stepper = solver._make_inner_stepper(state)
-
-        def stepper(state: TField, t_start: float, t_end: float) -> float:
-            """Advance `state` by executing the backend-level stepping function."""
-            # call the backend-level stepping function with field data directly
-            return inner_stepper(state.data, t_start, t_end)
-
-        return stepper  # type: ignore
+        pass

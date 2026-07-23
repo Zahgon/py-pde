@@ -1,20 +1,3 @@
-r"""This module handles the boundaries of a single axis of a grid. There are generally
-only two options, depending on whether the axis of the underlying grid is defined as
-periodic or not. If it is periodic, the class
-:class:`~pde.grids.boundaries.axis.BoundaryPeriodic` should be used, while non-periodic
-axes have more option, which are represented by
-:class:`~pde.grids.boundaries.axis.BoundaryPair`.
-
-.. autosummary::
-    :nosignatures:
-
-    ~BoundaryAxisBase
-    ~BoundaryPair
-    ~BoundaryPeriodic
-
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -36,7 +19,6 @@ BoundaryPairData = Union[
 
 
 class BoundaryAxisBase:
-    """Base class for defining boundaries of a single axis in a grid."""
 
     low: BCBase
     """:class:`~pde.grids.boundaries.local.BCBase`: Boundary condition at lower end."""
@@ -51,7 +33,6 @@ class BoundaryAxisBase:
             high (:class:`~pde.grids.boundaries.local.BCBase`):
                 Instance describing the upper boundary
         """
-        # check data consistency
         if (
             low.grid != high.grid
             or low.axis != high.axis
@@ -62,7 +43,6 @@ class BoundaryAxisBase:
             msg = f"Incompatible {low!r} and {high!r}"
             raise ValueError(msg)
 
-        # check consistency with the grid
         if not (
             low.grid.periodic[low.axis]
             == isinstance(low, _PeriodicBC)
@@ -145,10 +125,8 @@ class BoundaryAxisBase:
             index (int or bool): The index of the boundary side
             data: Data describing the boundary condition
         """
-        # determine which side was selected
         upper = {0: False, 1: True}[index]
 
-        # create the appropriate boundary condition
         bc = BCBase.from_data(
             self.grid,
             self.axis,
@@ -157,7 +135,6 @@ class BoundaryAxisBase:
             rank=self[upper].rank,
         )
 
-        # set the data
         if upper:
             self.high = bc
         else:
@@ -165,18 +142,15 @@ class BoundaryAxisBase:
 
     @property
     def grid(self) -> GridBase:
-        """:class:`~pde.grids.base.GridBase`: Underlying grid."""
-        return self.low.grid
+        pass
 
     @property
     def axis(self) -> int:
-        """int: The axis along which the boundaries are defined"""
-        return self.low.axis
+        pass
 
     @property
     def periodic(self) -> bool:
-        """bool: whether the axis is periodic"""
-        return self.grid.periodic[self.axis]
+        pass
 
     @property
     def rank(self) -> int:
@@ -185,15 +159,7 @@ class BoundaryAxisBase:
         return self.low.rank
 
     def get_mathematical_representation(self, field_name: str = "C") -> tuple[str, str]:
-        """Return mathematical representation of the boundary condition.
-
-        Args:
-            field_name (str): Name of the field to use in the representation
-        """
-        return (
-            self.low.get_mathematical_representation(field_name),
-            self.high.get_mathematical_representation(field_name),
-        )
+        pass
 
     def get_sparse_matrix_data(
         self, idx: tuple[int, ...]
@@ -210,12 +176,9 @@ class BoundaryAxisBase:
         """
         axis_coord = idx[self.axis]
         if axis_coord == -1:
-            # the virtual point on the lower side
             return self.low.get_sparse_matrix_data(idx)
         if axis_coord == self.grid.shape[self.axis]:
-            # the virtual point on the upper side
             return self.high.get_sparse_matrix_data(idx)
-        # the normal case of an interior point
         return 0, {axis_coord: 1}
 
     def set_ghost_cells(self, data_full: NumericArray, *, args=None) -> None:
@@ -228,18 +191,15 @@ class BoundaryAxisBase:
                 Additional arguments that might be supported by special boundary
                 conditions.
         """
-        # send boundary information to other nodes if using MPI
         if isinstance(self.low, _MPIBC):
             self.low.send_ghost_cells(data_full, args=args)
         if isinstance(self.high, _MPIBC):
             self.high.send_ghost_cells(data_full, args=args)
-        # set the actual ghost cells
         self.high.set_ghost_cells(data_full, args=args)
         self.low.set_ghost_cells(data_full, args=args)
 
 
 class BoundaryPair(BoundaryAxisBase):
-    """Represents the two boundaries of an axis along a single dimension."""
 
     @classmethod
     def from_data(cls, grid: GridBase, axis: int, data, rank: int = 0) -> BoundaryPair:
@@ -262,10 +222,8 @@ class BoundaryPair(BoundaryAxisBase):
         Throws:
             ValueError if `data` cannot be interpreted as a boundary pair
         """
-        # handle the simple cases
         if isinstance(data, dict):
             if "low" in data or "high" in data:
-                # separate conditions for low and high
                 data_copy = data.copy()
                 d_low = data_copy.pop("low")
                 low = BCBase.from_data(grid, axis, upper=False, data=d_low, rank=rank)
@@ -275,29 +233,22 @@ class BoundaryPair(BoundaryAxisBase):
                     msg = f"Data items {list(data_copy)} were not used."
                     raise BCDataError(msg)
             else:
-                # one condition for both sides
                 low = BCBase.from_data(grid, axis, upper=False, data=data, rank=rank)
                 high = BCBase.from_data(grid, axis, upper=True, data=data, rank=rank)
 
         elif isinstance(data, (str, BCBase)):
-            # a type for both boundaries
             low = BCBase.from_data(grid, axis, upper=False, data=data, rank=rank)
             high = BCBase.from_data(grid, axis, upper=True, data=data, rank=rank)
 
         else:
-            # the only remaining valid format is a list of conditions for the
-            # lower and upper boundary
             try:
-                # try obtaining the length
                 data_len = len(data)
             except TypeError:
-                # if len is not supported, the format must be wrong
                 raise BCDataError(
                     f"Unsupported boundary format: `{data}`. " + cls.get_help()
                 ) from None
             else:
                 if data_len == 2:
-                    # assume that data is given for each boundary
                     if data[0] == "periodic" or data[1] == "periodic":
                         msg = (
                             f"Only one side of {grid.axes[axis]} axis was set to have "
@@ -311,7 +262,6 @@ class BoundaryPair(BoundaryAxisBase):
                         grid, axis, upper=True, data=data[1], rank=rank
                     )
                 else:
-                    # if the length is strange, the format must be wrong
                     raise BCDataError(
                         "Expected two conditions for the two sides of the axis, but "
                         f"got `{data}`. " + cls.get_help()
@@ -334,7 +284,6 @@ class BoundaryPair(BoundaryAxisBase):
 
 
 class BoundaryPeriodic(BoundaryAxisBase):
-    """Represent a periodic axis."""
 
     def __init__(
         self, grid: GridBase, axis: int, rank: int = 0, flip_sign: bool = False
@@ -360,8 +309,7 @@ class BoundaryPeriodic(BoundaryAxisBase):
 
     @property
     def flip_sign(self):
-        """bool: Whether different signs are imposed on the two sides of the boundary"""
-        return self.low.flip_sign
+        pass
 
     def __repr__(self):
         res = f"{self.__class__.__name__}(grid={self.grid}, axis={self.axis}"
@@ -408,10 +356,6 @@ def get_boundary_axis(
         :class:`~pde.grids.boundaries.axis.BoundaryAxisBase`:
             Appropriate boundary condition for the axis
     """
-    # Handle special case where two identical conditions are given. In particular, this
-    # covers the special case where `data == ("periodic", "periodic")` and similar
-    # constructs. These are converted to `data == "periodic"`, so the next check can
-    # catch them properly.
     try:
         if (
             isinstance(data, collections.abc.Sequence)
@@ -420,38 +364,27 @@ def get_boundary_axis(
         ):
             data = data[0]
     except ValueError:
-        # This case can happen when `data` contains arrays, which often raise an error
-        # in the comparison data[0] == data[1] since numpy performs element-wise.
-        # However, we do not need to catch this here, since such complex boundary
-        # conditions are handled below.
         pass
 
-    # handle special case describing potentially periodic boundary conditions
     if isinstance(data, str) and data.startswith("auto_periodic_"):
         data = "periodic" if grid.periodic[axis] else data[len("auto_periodic_") :]
 
-    # handle different types of data that specify boundary conditions
     if isinstance(data, BoundaryAxisBase):
-        # boundary is already a fully fledged instance
         bcs = data
 
     elif data == "periodic" or (
         isinstance(data, dict) and data.get("type") == "periodic"
     ):
-        # initialize a periodic boundary condition
         bcs = BoundaryPeriodic(grid, axis, rank=rank)
 
     elif data == "anti-periodic" or (
         isinstance(data, dict) and data.get("type") == "anti-periodic"
     ):
-        # initialize an anti-periodic boundary condition
         bcs = BoundaryPeriodic(grid, axis, rank=rank, flip_sign=True)
 
     else:
-        # initialize independent boundary conditions for the two sides
         bcs = BoundaryPair.from_data(grid, axis, data, rank=rank)
 
-    # check consistency
     if bcs.periodic != grid.periodic[axis]:
         msg = "Periodicity of conditions must match grid"
         raise PeriodicityError(msg)

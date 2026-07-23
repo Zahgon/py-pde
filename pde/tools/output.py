@@ -1,16 +1,3 @@
-"""Python functions for handling output.
-
-.. autosummary::
-   :nosignatures:
-
-   get_progress_bar_class
-   display_progress
-   in_jupyter_notebook
-   BasicOutput
-   JupyterOutput
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -32,18 +19,13 @@ def get_progress_bar_class(fancy: bool = True):
             notebooks (if :mod:`ipywidgets` is installed)
     """
     if fancy:
-        # try using notebook progress bar
         try:
-            # check whether progress bar can use a widget
             import ipywidgets  # noqa: F401
         except ImportError:
-            # widgets are not available => use standard tqdm
             progress_bar_class = tqdm.tqdm
         else:
-            # use the fancier version of the progress bar in jupyter
             from tqdm.auto import tqdm as progress_bar_class  # type: ignore
     else:
-        # only import text progress bar
         progress_bar_class = tqdm.tqdm
 
     return progress_bar_class
@@ -69,7 +51,6 @@ def display_progress(iterator, total=None, enabled=True, **kwargs):
 
 
 class OutputBase(metaclass=ABCMeta):
-    """Base class for output management."""
 
     @abstractmethod
     def __call__(self, line: str):
@@ -85,7 +66,6 @@ class OutputBase(metaclass=ABCMeta):
 
 
 class BasicOutput(OutputBase):
-    """Class that writes text line to stdout."""
 
     def __init__(self, stream=sys.stdout):
         """
@@ -102,7 +82,6 @@ class BasicOutput(OutputBase):
 
 
 class JupyterOutput(OutputBase):
-    """Class that writes text lines as html in a jupyter cell."""
 
     def __init__(self, header: str = "", footer: str = ""):
         """
@@ -128,15 +107,4 @@ class JupyterOutput(OutputBase):
 
 
 def in_jupyter_notebook() -> bool:
-    """Checks whether we are in a jupyter notebook."""
-    try:
-        from IPython import display, get_ipython  # noqa: F401
-    except ImportError:
-        return False
-
-    try:
-        ipython_config = get_ipython().config
-    except AttributeError:
-        return False
-
-    return "IPKernelApp" in ipython_config
+    pass

@@ -1,7 +1,3 @@
-"""Defines how boundaries are set using the numba backend.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -93,10 +89,8 @@ def _make_user_virtual_point_evaluator(bc: UserBC) -> VirtualPointEvaluator:
     def extract_value(values, arr: NumericArray, idx: tuple[int, ...]):
         """Helper function that extracts the correct value from supplied ones."""
         if isinstance(values, (nb.types.Number, Number)):
-            # scalar was supplied => simply return it
             return values
         if isinstance(arr, (nb.types.Array, np.ndarray)):
-            # array was supplied => extract value at current position
             _, _, bc_idx = get_arr_1d(arr, idx)
             return values[bc_idx]
         msg = "Either a scalar or an array must be supplied"
@@ -104,43 +98,22 @@ def _make_user_virtual_point_evaluator(bc: UserBC) -> VirtualPointEvaluator:
 
     @overload(extract_value)
     def ol_extract_value(values, arr: NumericArray, idx: tuple[int, ...]):
-        """Helper function that extracts the correct value from supplied ones."""
-        if isinstance(values, (nb.types.Number, Number)):
-            # scalar was supplied => simply return it
-            def impl(values, arr: NumericArray, idx: tuple[int, ...]):
-                return values
-
-        elif isinstance(arr, (nb.types.Array, np.ndarray)):
-            # array was supplied => extract value at current position
-
-            def impl(values, arr: NumericArray, idx: tuple[int, ...]):
-                _, _, bc_idx = get_arr_1d(arr, idx)
-                return values[bc_idx]
-
-        else:
-            msg = "Either a scalar or an array must be supplied"
-            raise TypeError(msg)
-
-        return impl
+        pass
 
     @register_jitable
     def virtual_point(arr: NumericArray, idx: tuple[int, ...], args):
         """Evaluate the virtual point at `idx`"""
         if "virtual_point" in args:
-            # set the virtual point directly
             return extract_value(args["virtual_point"], arr, idx)
 
         if "value" in args:
-            # set the value at the boundary
             value = extract_value(args["value"], arr, idx)
             return 2 * value - arr[idx]
 
         if "derivative" in args:
-            # set the outward derivative at the boundary
             value = extract_value(args["derivative"], arr, idx)
             return dx * value + arr[idx]
 
-        # no-op for the default case where BCs are not set by user
         return math.nan
 
     return virtual_point  # type: ignore
@@ -163,7 +136,6 @@ def _prepare_function(
     if backend is None:
         backend = get_backend("numba")  # type: ignore
     if not callable(func):
-        # the function is just a number, which we also need to support
         func_value = number(func)
 
         @register_jitable
@@ -172,19 +144,15 @@ def _prepare_function(
 
         return value_func  # type: ignore
 
-    # function is callable and needs to be compiled
     try:
-        # try compiling the function
         value_func = jit(backend=backend)(func)
         value_func(*bc._test_values)
 
         if os.environ.get("PYPDE_TESTRUN"):
-            # ensure that the except path is also tested
             msg = "Force except"
             raise nb.NumbaError(msg)  # noqa: TRY301
 
     except nb.NumbaError:
-        # if compilation fails, we simply fall back to pure-python mode
         _logger.warning("Cannot compile BC %s", bc)
 
         @register_jitable
@@ -210,7 +178,6 @@ def _make_expression_function_from_userfunc(
     """
     if backend is None:
         backend = get_backend("numba")  # type: ignore
-    # `value` is a callable function
     target = bc._input["target"]
     value_func = _prepare_function(bc, bc._input["value_expr"], backend=backend)
 
@@ -218,34 +185,27 @@ def _make_expression_function_from_userfunc(
         return value_func
 
     if target == "value":
-        # Dirichlet boundary condition
 
         @register_jitable
         def virtual_from_value(adjacent_value, *args):
-            return 2 * value_func(adjacent_value, *args) - adjacent_value
+            pass
 
         return virtual_from_value  # type: ignore
 
     if target == "derivative":
-        # Neumann boundary condition
 
         @register_jitable
         def virtual_from_derivative(adjacent_value, dx, *args):
-            return dx * value_func(adjacent_value, dx, *args) + adjacent_value
+            pass
 
         return virtual_from_derivative  # type: ignore
 
     if target == "mixed":
-        # special case of a Robin boundary condition, which also uses `const`
         const_func = _prepare_function(bc, bc._input["const_expr"])
 
         @register_jitable
         def virtual_from_mixed(adjacent_value, dx, *args):
-            value_dx = dx * value_func(adjacent_value, dx, *args)
-            const_value = const_func(adjacent_value, dx, *args)
-            expr_A = 2 * dx / (value_dx + 2) * const_value
-            expr_B = (value_dx - 2) / (value_dx + 2)
-            return expr_A - expr_B * adjacent_value
+            pass
 
         return virtual_from_mixed  # type: ignore
 
@@ -269,19 +229,15 @@ def _make_expression_function_from_expression(
         backend = get_backend("numba")  # type: ignore
     func = bc._func_expression.get_function(backend="numba", single_arg=False)
     try:
-        # try to compile the expression that was given
         value_func = jit(backend=backend)(func)
         value_func(*bc._test_values)
 
         if os.environ.get("PYPDE_TESTRUN"):
-            # ensure that the except path is also tested
             msg = "Force except"
             raise nb.NumbaError(msg)  # noqa: TRY301
 
     except nb.NumbaError:
-        # if compilation fails, we simply fall back to pure-python mode
         _logger.warning("Cannot compile BC %s", bc._func_expression)
-        # calculate the expected value to test this later (and fail early)
         expected = func(*bc._test_values)
 
         num_axes = bc.grid.num_axes
@@ -310,10 +266,8 @@ def _make_expression_function_from_expression(
                 return value
 
         else:
-            # cheap way to signal a problem
             raise ValueError from None
 
-        # compile the actual function and check the result
         result_compiled = value_func(*bc._test_values)
         if not np.allclose(result_compiled, expected):
             msg = "Compiled function does not give same value"
@@ -365,7 +319,6 @@ def _make_expression_virtual_point_evaluator(
         grid_value = arr[idx]
         coords = bc_coords[bc_idx]
 
-        # extract time for handling time-dependent BCs
         if args is None or "t" not in args:
             if warn_if_time_not_set:
                 msg = (
@@ -384,10 +337,8 @@ def _make_expression_virtual_point_evaluator(
             return func(grid_value, dx, coords[0], coords[1], t)  # type: ignore
         if num_axes == 3:
             return func(grid_value, dx, coords[0], coords[1], coords[2], t)  # type: ignore
-        # cheap way to signal a problem
         return math.nan
 
-    # evaluate the function to force compilation and catch errors early
     virtual_point(np.zeros([3] * num_axes), (0,) * num_axes, numba_dict(t=0.0))
 
     return virtual_point
@@ -413,20 +364,15 @@ def _make_value_getter(bc: ConstBC1stOrderBase) -> Callable[[], NumericArray]:
         If the address of bc.value changes, a new function needs to be
         created by calling this factory function again.
     """
-    # obtain details about the array
     mem_addr = bc.value.ctypes.data
     shape = bc.value.shape
     dtype = bc.value.dtype
 
-    # Note that we tried using register_jitable here, but this lead to
-    # problems with address_as_void_pointer
 
     @nb.njit(nb.typeof(bc._value)(), inline="always")
     def get_value() -> NumericArray:
-        """Helper function returning the linked array."""
-        return nb.carray(address_as_void_pointer(mem_addr), shape, dtype)  # type: ignore
+        pass
 
-    # keep a reference to the array to prevent garbage collection
     get_value._value_ref = bc._value
 
     return get_value  # type: ignore
@@ -455,16 +401,12 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
 
         @register_jitable(inline="always")
         def factor_func():
-            return factor
+            pass
 
     elif isinstance(bc, DirichletBC):
         const = 2 * bc.value
         index = bc.grid.shape[bc.axis] - 1 if bc.upper else 0
 
-        # return boundary data such that dynamically calculated values can
-        # be used in numba compiled code. This is a work-around since numpy
-        # arrays are copied into closures, making them compile-time
-        # constants
 
         const = np.array(const)
         factor = np.full_like(const, -1)
@@ -484,7 +426,7 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
 
         @register_jitable(inline="always")
         def factor_func():
-            return factor
+            pass
 
     elif isinstance(bc, NeumannBC):
         dx = bc.grid.discretization[bc.axis]
@@ -492,10 +434,6 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
         const = dx * bc.value
         index = bc.grid.shape[bc.axis] - 1 if bc.upper else 0
 
-        # return boundary data such that dynamically calculated values can
-        # be used in numba compiled code. This is a work-around since numpy
-        # arrays are copied into closures, making them compile-time
-        # constants
 
         const = np.array(const)
         factor = np.ones_like(const)
@@ -515,7 +453,7 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
 
         @register_jitable(inline="always")
         def factor_func():
-            return factor
+            pass
 
     elif isinstance(bc, MixedBC):
         dx = bc.grid.discretization[bc.axis]
@@ -523,16 +461,11 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
             const = np.asarray(2 * dx * bc.const / (2 + dx * bc.value))
             factor = np.asarray((2 - dx * bc.value) / (2 + dx * bc.value))
 
-        # correct at places of infinite values
         const[~np.isfinite(factor)] = 0
         factor[~np.isfinite(factor)] = -1
 
         index = bc.grid.shape[bc.axis] - 1 if bc.upper else 0
 
-        # return boundary data such that dynamically calculated values can
-        # be used in numba compiled code. This is a work-around since numpy
-        # arrays are copied into closures, making them compile-time
-        # constants
         if bc.value_is_linked:
             const_val = np.array(bc.const)
             value_func = _make_value_getter(bc)
@@ -551,15 +484,7 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
 
             @register_jitable(inline="always")
             def factor_func():
-                value = value_func()
-                factor = np.empty_like(value)
-                for i in range(value.size):
-                    val = value.flat[i]
-                    if np.isinf(val):
-                        factor.flat[i] = -1
-                    else:
-                        factor.flat[i] = (2 - dx * val) / (2 + dx * val)
-                return factor
+                pass
 
         else:
             const = np.array(const)
@@ -571,7 +496,7 @@ def _get_virtual_point_data_1storder(bc: ConstBC1stOrderBase):
 
             @register_jitable(inline="always")
             def factor_func():
-                return factor
+                pass
     else:
         msg = f"Unsupported BC {bc}"
         raise TypeError(msg)
@@ -600,7 +525,6 @@ def _make_const1storder_virtual_point_evaluator(
     axis = bc.axis
     get_arr_1d = make_get_arr_1d(bc.grid.num_axes, bc.axis)
 
-    # calculate necessary constants
     const, factor, index = _get_virtual_point_data_1storder(bc)
 
     if bc.homogeneous:
@@ -686,7 +610,6 @@ def _make_const2ndorder_virtual_point_evaluator(
         msg = f"Need two support points along axis {bc.axis} to apply conditions"
         raise ValueError(msg)
 
-    # calculate necessary constants
     data = _get_virtual_point_data_2ndorder(bc)
 
     if bc.homogeneous:

@@ -1,7 +1,3 @@
-"""Defines base class of backends that implement computations.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -34,7 +30,6 @@ if TYPE_CHECKING:
 
 
 class NumpyBackend(BackendBase[NumericArray]):
-    """Defines :mod:`numpy` backend, from which all other backends inherit."""
 
     implementation = "numpy"
 
@@ -87,7 +82,6 @@ class NumpyBackend(BackendBase[NumericArray]):
         """
         num_axes = grid.num_axes
 
-        # we call compile_function, so this method also works for the numba backend
         @self.compile_function
         def set_valid(
             data_full: NumericArray, data_valid: NumericArray, args=None
@@ -155,7 +149,6 @@ class NumpyBackend(BackendBase[NumericArray]):
         set_valid = self.make_valid_data_setter(bcs.grid, bcs.rank)
         set_bcs = self.make_ghost_cell_setter(bcs)
 
-        # we call compile_function, so this method also works for the numba backend
         @self.compile_function
         def set_valid_and_bcs(
             data_full: NumericArray, data_valid: NumericArray, args=None
@@ -216,11 +209,9 @@ class NumpyBackend(BackendBase[NumericArray]):
             callable: the function that applies the operator. This function has the
             signature (arr: NumericArray, out: NumericArray = None, args=None).
         """
-        # determine the operator for the chosen backend
         operator_info = self.get_operator_info(grid, operator)
         operator_raw = operator_info.factory(grid, **kwargs)
 
-        # calculate shapes of the full data
         shape_in_valid = (grid.dim,) * operator_info.rank_in + grid.shape
         shape_in_full = (grid.dim,) * operator_info.rank_in + grid._shape_full
         shape_out = (grid.dim,) * operator_info.rank_out + grid.shape
@@ -229,27 +220,22 @@ class NumpyBackend(BackendBase[NumericArray]):
             arr: NumericArray, out: NumericArray | None = None, args=None
         ) -> NumericArray:
             """Set boundary conditions and apply operator."""
-            # check input array
             if arr.shape != shape_in_valid:
                 msg = f"Incompatible shapes {arr.shape} != {shape_in_valid}"
                 raise ValueError(msg)
 
-            # ensure `out` array is allocated and has the right shape
             if out is None:
                 out = np.empty(shape_out, dtype=arr.dtype)
             elif out.shape != shape_out:
                 msg = f"Incompatible shapes {out.shape} != {shape_out}"
                 raise ValueError(msg)
 
-            # prepare input with boundary conditions
             arr_full = np.empty(shape_in_full, dtype=arr.dtype)
             arr_full[(..., *grid._idx_valid)] = arr  # type: ignore
             bcs.set_ghost_cells(arr_full, args=args)
 
-            # apply operator
             operator_raw(arr_full, out)  # type: ignore
 
-            # return valid part of the output
             return out
 
         return apply_operator
@@ -257,30 +243,7 @@ class NumpyBackend(BackendBase[NumericArray]):
     def make_integrator(  # type: ignore
         self, grid: GridBase
     ) -> Callable[[NumericArray], NumberOrArray]:
-        """Return function that integrates discretized data over a grid.
-
-        If this function is used in a multiprocessing run (using MPI), the integrals are
-        performed on all subgrids and then accumulated. Each process then receives the
-        same value representing the global integral.
-
-        Args:
-            grid (:class:`~pde.grid.base.GridBase`):
-                Grid for which the operator is needed
-
-        Returns:
-            A function that takes a numpy array and returns the integral with the
-            correct weights given by the cell volumes.
-        """
-        num_axes = grid.num_axes
-        # cell volume varies with position
-        cell_volumes = np.broadcast_to(grid.cell_volumes, grid.shape)
-
-        def integrate(arr: NumericArray) -> NumberOrArray:
-            """Integrates data over a grid using numpy."""
-            amounts = arr * cell_volumes
-            return amounts.sum(axis=tuple(range(-num_axes, 0, 1)))  # type: ignore
-
-        return integrate
+        pass
 
     def make_inner_prod_operator(
         self, field: DataFieldBase, *, conjugate: bool = True
@@ -365,45 +328,12 @@ class NumpyBackend(BackendBase[NumericArray]):
     def make_pde_rhs(
         self, eq: PDEBase, state: TField
     ) -> Callable[[NumericArray, float], NumericArray]:
-        """Return a function for evaluating the right hand side of the PDE.
-
-        Args:
-            eq (:class:`~pde.pdes.base.PDEBase`):
-                The object describing the differential equation
-            state (:class:`~pde.fields.FieldBase`):
-                An example for the state from which information can be extracted
-
-        Returns:
-            Function returning deterministic part of the right hand side of the PDE
-        """
-        state = state.copy()  # save this exact state for the closure
-
-        def pde_rhs(state_data: NumericArray, t: float) -> NumericArray:
-            """Evaluate the rhs given only a state without the grid."""
-            state.data = state_data
-            return eq.evolution_rate(state, t).data
-
-        return pde_rhs
+        pass
 
     def make_gaussian_noise(
         self, field: TField, *, rng: np.random.Generator
     ) -> Callable[[], NumericArray]:
-        """Create a function generating Gaussian white noise.
-
-        Args:
-            field (:class:`~pde.fields.base.FieldBase`):
-                An example for the state from which the grid and other information can
-                be extracted
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`).
-        """
-        data_shape: tuple[int, ...] = field.data.shape
-
-        def gaussian_noise() -> NumericArray:
-            """Generate Gaussian white noise."""
-            return rng.standard_normal(data_shape)
-
-        return gaussian_noise
+        pass
 
     def make_expression_function(
         self,
@@ -432,18 +362,15 @@ class NumpyBackend(BackendBase[NumericArray]):
 
         from ...tools.expressions import SPECIAL_FUNCTIONS
 
-        # collect all the user functions
         user_functions = expression.user_funcs.copy()
         if user_funcs is not None:
             user_functions.update(user_funcs)
         user_functions.update(SPECIAL_FUNCTIONS)
 
         class NumpyArrayPrinter(PythonCodePrinter):
-            """Special sympy printer returning numpy arrays."""
 
             def _print_ImmutableDenseNDimArray(self, arr):
-                arrays = ", ".join(f"asarray({self._print(expr)})" for expr in arr)
-                return f"array(broadcast_arrays({arrays}))"
+                pass
 
         printer = NumpyArrayPrinter(
             {
@@ -454,11 +381,9 @@ class NumpyBackend(BackendBase[NumericArray]):
             }
         )
 
-        # determine the list of variables that the function depends on
         variables = (expression.vars,) if single_arg else tuple(expression.vars)
         constants = tuple(expression.consts)
 
-        # turn the expression into a callable function
         self._logger.info("Parse sympy expression `%s`", expression._sympy_expr)
         func = sympy.lambdify(
             variables + constants,
@@ -467,14 +392,11 @@ class NumpyBackend(BackendBase[NumericArray]):
             printer=printer,
         )
 
-        # Apply the constants if there are any. Note that we use this pattern of a
-        # partial function instead of replacing the constants in the sympy expression
-        # directly since sympy does not work well with numpy arrays.
         if constants:
             const_values = tuple(expression.consts[c] for c in constants)
 
             def result(*args):
-                return func(*args, *const_values)
+                pass
 
         else:
             result = func

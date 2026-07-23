@@ -1,18 +1,3 @@
-"""Spherically-symmetric grids in 2 and 3 dimensions. These are grids that only
-discretize the radial direction, assuming symmetry with respect to all angles. This
-choice implies that differential operators might not be applicable to all fields. For
-instance, the divergence of a vector field on a spherical grid can only be represented
-as a scalar field on the same grid if the θ-component of the vector field vanishes.
-
-.. autosummary::
-   :nosignatures:
-
-   PolarSymGrid
-   SphericalSymGrid
-   volume_from_radius
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -32,44 +17,10 @@ TNumArr = TypeVar("TNumArr", float, NumericArray)
 
 
 def volume_from_radius(radius: TNumArr, dim: int) -> TNumArr:
-    """Return the volume of a sphere with a given radius.
-
-    Args:
-        radius (float or :class:`~numpy.ndarray`):
-            Radius of the sphere
-        dim (int):
-            Dimension of the space
-
-    Returns:
-        float or :class:`~numpy.ndarray`: Volume of the sphere
-    """
-    if dim == 1:
-        return 2 * radius
-    if dim == 2:
-        return np.pi * radius**2
-    if dim == 3:
-        return 4 / 3 * np.pi * radius**3
-    msg = f"Cannot calculate the volume in {dim} dimensions"
-    raise NotImplementedError(msg)
+    pass
 
 
 class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
-    r"""Base class for d-dimensional spherical grids with angular symmetry.
-
-    The angular symmetry implies that states only depend on the radial
-    coordinate :math:`r`, which is discretized uniformly as
-
-    .. math::
-        r_i = R_\mathrm{inner} + \left(i + \frac12\right) \Delta r
-        \quad \text{for} \quad i = 0, \ldots, N - 1
-        \quad \text{with} \quad
-            \Delta r = \frac{R_\mathrm{outer} - R_\mathrm{inner}}{N}
-
-    where :math:`R_\mathrm{outer}` is the outer radius of the grid and
-    :math:`R_\mathrm{inner}` corresponds to a possible inner radius, which is
-    zero by default. The radial direction is discretized by :math:`N` support
-    points.
-    """
 
     _periodic = [False]  # the radial axis is not periodic
     boundary_names = {"inner": (0, False), "outer": (0, True)}
@@ -103,7 +54,6 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
             msg = "Outer radius must be larger than inner radius"
             raise ValueError(msg)
 
-        # radial discretization
         rs, dr = discretize_interval(r_inner, r_outer, self.shape[0])
 
         self._axes_coords = (rs,)
@@ -112,8 +62,7 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
 
     @property
     def state(self) -> dict[str, Any]:
-        """state: the state of the grid"""
-        return {"radius": self.radius, "shape": self.shape}
+        pass
 
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> SphericalSymGridBase:  # type: ignore
@@ -137,53 +86,23 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
         shape: tuple[int],
         periodic: tuple[bool],
     ) -> SphericalSymGridBase:
-        """
-        Args:
-            bounds (tuple):
-                Give the coordinate range for the radial axis.
-            shape (tuple):
-                The number of support points for the radial axis
-            periodic (tuple):
-                Flag indicating whether the grid is periodic (not used here)
-
-        Returns:
-            :class:`SphericalGridBase`: represents the region chosen by bounds
-        """
-        if len(bounds) != 1:
-            msg = f"`bounds` must be given as ((r_min, r_max),). Got {bounds} instead"
-            raise ValueError(msg)
-        return cls(bounds[0], shape)
+        pass
 
     @property
     def has_hole(self) -> bool:
-        """Returns whether the inner radius is larger than zero."""
-        return self.axes_bounds[0][0] > 0
+        pass
 
     @property
     def radius(self) -> float | tuple[float, float]:
-        """float: radius of the sphere"""
-        r_inner, r_outer = self.axes_bounds[0]
-        if r_inner == 0:
-            return r_outer
-        return r_inner, r_outer
+        pass
 
     @property
     def volume(self) -> float:
-        """float: total volume of the grid"""
-        r_inner, r_outer = self.axes_bounds[0]
-        volume = volume_from_radius(r_outer, dim=self.dim)
-        if r_inner > 0:
-            volume -= volume_from_radius(r_inner, dim=self.dim)
-        return volume
+        pass
 
     @cached_property()
     def cell_volume_data(self) -> tuple[NumericArray]:
-        """Tuple of :class:`~numpy.ndarray`: the volumes of all cells."""
-        dr = self.discretization[0]
-        rs = self.axes_coords[0]
-        volumes_h = volume_from_radius(rs + 0.5 * dr, dim=self.dim)
-        volumes_l = volume_from_radius(rs - 0.5 * dr, dim=self.dim)
-        return ((volumes_h - volumes_l).reshape(self.shape[0]),)
+        pass
 
     def get_random_point(
         self,
@@ -193,89 +112,12 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
         coords: CoordsType = "cartesian",
         rng: np.random.Generator | None = None,
     ) -> FloatingArray:
-        """Return a random point within the grid.
-
-        Note that these points will be uniformly distributed in the volume, implying
-        they are not uniformly distributed on the radial axis.
-
-        Args:
-            boundary_distance (float):
-                The minimal distance this point needs to have from all boundaries.
-            avoid_center (bool):
-                Determines whether the boundary distance should also be kept from the
-                center, i.e., whether points close to the center are returned.
-            coords (str):
-                Determines the coordinate system in which the point is specified. Valid
-                values are `cartesian`, `cell`, and `grid`;
-                see :meth:`~pde.grids.base.GridBase.transform`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-
-        Returns:
-            :class:`~numpy.ndarray`: The coordinates of the point
-        """
-        rng = np.random.default_rng(rng)
-
-        # handle the boundary distance
-        r_inner, r_outer = self.axes_bounds[0]
-        r_min = r_inner + boundary_distance if avoid_center else r_inner
-        r_max = r_outer - boundary_distance
-        if r_max <= r_min:
-            msg = "Random points would be too close to boundary"
-            raise RuntimeError(msg)
-
-        # choose random radius scaled such that points are uniformly distributed
-        r = np.array([rng.uniform(r_min**self.dim, r_max**self.dim) ** (1 / self.dim)])
-        if coords == "cartesian":
-            # choose random angles for the already chosen radius
-            if self.dim == 2:
-                φ = rng.uniform(0, 2 * np.pi)
-                point = np.r_[r, φ]
-            elif self.dim == 3:
-                θ = np.arccos(rng.uniform(-1, 1))
-                φ = rng.uniform(0, 2 * np.pi)
-                point = np.r_[r, θ, φ]
-            else:
-                msg = f"{self.dim} dimensions"
-                raise NotImplementedError(msg)
-
-            return self.c._pos_to_cart(point)
-
-        if coords == "cell":
-            return self.transform(r, "grid", "cell")
-
-        if coords == "grid":
-            return r
-
-        msg = f"Unknown coordinate system `{coords}`"
-        raise ValueError(msg)
+        pass
 
     def get_line_data(
         self, data: NumericArray, extract: str = "auto"
     ) -> dict[str, Any]:
-        """Return a line cut along the radial axis.
-
-        Args:
-            data (:class:`~numpy.ndarray`):
-                The values at the grid points
-            extract (str):
-                Determines which cut is done through the grid. This parameter is mainly
-                supplied for a consistent interface and has no effect for polar grids.
-
-        Returns:
-            A dictionary with information about the line cut, which is
-            convenient for plotting.
-        """
-        if extract not in {"auto", "r", "radial"}:
-            msg = f"Unknown extraction method `{extract}`"
-            raise ValueError(msg)
-
-        return {
-            "data_x": self.axes_coords[0],
-            "data_y": data,
-            "extent_x": self.axes_bounds[0],
-            "label_x": self.axes[0],
-        }
+        pass
 
     def get_image_data(
         self,
@@ -320,7 +162,6 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
         r_img = np.hypot(xs, ys)
 
         if performance_goal == "speed":
-            # interpolate over the new coordinates using linear interpolation
             f = interpolate.interp1d(
                 r_data,
                 data,  # type: ignore
@@ -332,7 +173,6 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
             data_int = f(r_img.flat).reshape(r_img.shape)
 
         elif performance_goal == "quality":
-            # interpolate over the new coordinates using radial base function
             f = interpolate.Rbf(r_data, data, function="cubic")  # type: ignore
             data_int = f(r_img)
 
@@ -375,7 +215,6 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
         Returns:
             :class:`pde.grids.cartesian.CartesianGrid`: The requested grid
         """
-        # pick how the grid is determined
         if mode == "valid":
             if self.has_hole:
                 self._logger.warning("Sphere has holes, so not all points are valid")
@@ -388,7 +227,6 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
             msg = f"Unsupported mode `{mode}`"
             raise ValueError(msg)
 
-        # determine the grid points
         if num is None:
             num = 2 * round(bounds / self.discretization[0])
         grid_bounds = [(-bounds, bounds)] * self.dim
@@ -396,54 +234,10 @@ class SphericalSymGridBase(GridBase, metaclass=ABCMeta):
 
     @plot_on_axes()
     def plot(self, ax, **kwargs):
-        r"""Visualize the spherically symmetric grid in two dimensions.
-
-        Args:
-            {PLOT_ARGS}
-            \**kwargs:
-                Extra arguments are passed on the to the matplotlib plotting routines,
-                e.g., to set the color of the lines
-        """
-        from matplotlib import collections, patches
-
-        kwargs.setdefault("edgecolor", kwargs.get("color", "k"))
-        kwargs.setdefault("facecolor", "none")
-        (rb,) = self.axes_bounds
-        rmax = rb[1]
-
-        # draw circular parts
-        circles = []
-        for r in np.linspace(*rb, self.shape[0] + 1):
-            if r == 0:
-                c = patches.Circle((0, 0), 0.01 * rmax)
-            else:
-                c = patches.Circle((0, 0), r)
-            circles.append(c)
-        ax.add_collection(collections.PatchCollection(circles, **kwargs))
-
-        ax.set_xlim(-rmax, rmax)
-        ax.set_xlabel("x")
-        ax.set_ylim(-rmax, rmax)
-        ax.set_ylabel("y")
-        ax.set_aspect(1)
+        pass
 
 
 class PolarSymGrid(SphericalSymGridBase):
-    r"""2-dimensional polar grid assuming angular symmetry.
-
-    The angular symmetry implies that states only depend on the radial coordinate
-    :math:`r`, which is discretized uniformly as
-
-    .. math::
-        r_i = R_\mathrm{inner} + \left(i + \frac12\right) \Delta r
-        \quad \text{for} \quad i = 0, \ldots, N - 1
-        \quad \text{with} \quad
-            \Delta r = \frac{R_\mathrm{outer} - R_\mathrm{inner}}{N}
-
-    where :math:`R_\mathrm{outer}` is the outer radius of the grid and
-    :math:`R_\mathrm{inner}` corresponds to a possible inner radius, which is zero by
-    default. The radial direction is discretized by :math:`N` support points.
-    """
 
     c = PolarCoordinates()
     _axes_symmetric = (1,)  # the angular axis is not described
@@ -451,29 +245,6 @@ class PolarSymGrid(SphericalSymGridBase):
 
 
 class SphericalSymGrid(SphericalSymGridBase):
-    r"""3-dimensional spherical grid assuming spherical symmetry.
-
-    The symmetry implies that states only depend on the radial coordinate
-    :math:`r`, which is discretized as follows:
-
-    .. math::
-        r_i = R_\mathrm{inner} + \left(i + \frac12\right) \Delta r
-        \quad \text{for} \quad i = 0, \ldots, N - 1
-        \quad \text{with} \quad
-            \Delta r = \frac{R_\mathrm{outer} - R_\mathrm{inner}}{N}
-
-    where :math:`R_\mathrm{outer}` is the outer radius of the grid and
-    :math:`R_\mathrm{inner}` corresponds to a possible inner radius, which is
-    zero by default. The radial direction is discretized by :math:`N` support
-    points.
-
-    Warning:
-        Not all results of differential operators on vectorial and tensorial fields can
-        be expressed in terms of fields that only depend on the radial coordinate
-        :math:`r`. In particular, the gradient of a vector field can only be calculated
-        if the azimuthal component of the vector field vanishes. Similarly, the
-        divergence of a tensor field can only be taken in special situations.
-    """
 
     c = SphericalCoordinates()
     _axes_symmetric = (1, 2)  # the angular axes are not described

@@ -1,7 +1,3 @@
-"""Defines a vectorial field over a grid.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -33,14 +29,6 @@ if TYPE_CHECKING:
 
 
 class VectorField(DataFieldBase):
-    """Vector field discretized on a grid.
-
-    Warning:
-        Components of the vector field are given in the local basis. While the local
-        basis is identical to the global basis in Cartesian coordinates, the local basis
-        depends on position in curvilinear coordinate systems. Moreover, the field
-        always contains all components, even if the underlying grid assumes symmetries.
-    """
 
     rank = 1
 
@@ -52,39 +40,7 @@ class VectorField(DataFieldBase):
         label: str | None = None,
         dtype: DTypeLike | None = None,
     ) -> VectorField:
-        """Create a vector field from a list of ScalarFields.
-
-        Note that the data of the scalar fields is copied in the process
-
-        Args:
-            fields (list):
-                The list of (compatible) scalar fields
-            label (str, optional):
-                Name of the returned field
-            dtype (numpy dtype):
-                The data type of the field. If omitted, it will be determined from
-                `data` automatically.
-
-        Returns:
-            :class:`VectorField`: the resulting vector field
-        """
-        grid = fields[0].grid
-
-        if grid.dim != len(fields):
-            msg = (
-                f"Grid dimension and number of scalar fields differ ({grid.dim} != "
-                f"{len(fields)})"
-            )
-            raise DimensionError(msg)
-
-        data = []
-        for field in fields:
-            if not field.grid.compatible_with(grid):
-                msg = "Grids are incompatible"
-                raise ValueError(msg)
-            data.append(field.data)
-
-        return cls(grid, data, label=label, dtype=dtype)
+        pass
 
     @classmethod
     @fill_in_docstring
@@ -134,7 +90,6 @@ class VectorField(DataFieldBase):
             raise DimensionError(msg)
 
         if any("cartesian" in str(expression) for expression in expressions):
-            # support Cartesian coordinates via a special constant
             if consts is None:
                 consts = {}
             if "cartesian" not in consts:
@@ -142,10 +97,8 @@ class VectorField(DataFieldBase):
                 consts["cartesian"] = np.moveaxis(coords_cart, -1, 0)
             assert "cartesian" in consts
 
-        # obtain the coordinates of the grid points
         points = [grid.cell_coords[..., i] for i in range(grid.num_axes)]
 
-        # evaluate all vector components at all points
         data = []
         for expression in expressions:
             expr = ScalarExpression(
@@ -159,7 +112,6 @@ class VectorField(DataFieldBase):
             values = np.broadcast_to(expr(*points), grid.shape)
             data.append(values)
 
-        # create vector field from the data
         return cls(grid=grid, data=data, label=label, dtype=dtype)
 
     def __getitem__(self, key: int | str) -> ScalarField:
@@ -233,7 +185,6 @@ class VectorField(DataFieldBase):
         """
         from .tensorial import Tensor2Field
 
-        # check input
         self.grid.assert_grid_compatible(other.grid)
         if isinstance(other, VectorField):
             result_type = ScalarField
@@ -251,7 +202,6 @@ class VectorField(DataFieldBase):
                 raise TypeError(msg)
             self.grid.assert_grid_compatible(out.grid)
 
-        # calculate the result
         other_data = other.data.conj() if conjugate else other.data
         np.einsum("i...,i...->...", self.data, other_data, out=out.data)
         if label is not None:
@@ -268,34 +218,7 @@ class VectorField(DataFieldBase):
         *,
         label: str | None = None,
     ) -> Tensor2Field:
-        """Calculate the outer product of this vector field with another.
-
-        Args:
-            other (:class:`~pde.fields.vectorial.VectorField`):
-                The second vector field
-            out (:class:`~pde.fields.tensorial.Tensor2Field`, optional):
-                Optional tensorial field to which the  result is written.
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            :class:`~pde.fields.tensorial.Tensor2Field`: result of the operation
-        """
-        from .tensorial import Tensor2Field
-
-        self.assert_field_compatible(other)
-
-        if out is None:
-            out = Tensor2Field(self.grid)
-        else:
-            self.grid.assert_grid_compatible(out.grid)
-
-        # calculate the result
-        np.einsum("i...,j...->ij...", self.data, other.data, out=out.data)
-        if label is not None:
-            out.label = label
-
-        return out
+        pass
 
     def make_outer_prod_operator(
         self, backend: str | BackendBase = "numba"
@@ -370,29 +293,7 @@ class VectorField(DataFieldBase):
     def laplace(
         self, bc: BoundariesData | None, out: VectorField | None = None, **kwargs
     ) -> VectorField:
-        r"""Apply vector Laplace operator and return result as a field.
-
-        The vector Laplacian is a vector field :math:`L_\alpha` containing the second
-        derivatives of the vector field :math:`v_\alpha` with respect to the coordinates
-        :math:`x_\beta`:
-
-        .. math::
-            L_\alpha = \sum_\beta
-                \frac{\partial^2 v_\alpha}{\partial x_\beta \partial x_\beta}
-
-        Args:
-            bc:
-                The boundary conditions applied to the field.
-                {ARG_BOUNDARIES_OPTIONAL}
-            out (VectorField, optional):
-                Optional vector field to which the  result is written.
-            **kwargs:
-                Additional arguments affecting how the operator behaves.
-
-        Returns:
-            :class:`~pde.fields.vectorial.VectorField`: Laplacian of the field
-        """
-        return self.apply_operator("vector_laplace", bc=bc, out=out, **kwargs)  # type: ignore
+        pass
 
     def to_scalar(
         self,
@@ -470,23 +371,19 @@ class VectorField(DataFieldBase):
         if self.is_complex:
             self._logger.warning("Only the real part of complex data is shown")
 
-        # extract the image data
         data = self.grid.get_vector_data(self.data.real, **kwargs)
         data["title"] = self.label
 
-        # transpose the data if requested
         if transpose:
             data["x"], data["y"] = data["y"], data["x"]
             data["data_x"], data["data_y"] = data["data_y"].T, data["data_x"].T
             data["label_x"], data["label_y"] = data["label_y"], data["label_x"]
             data["extent"] = data["extent"][2:] + data["extent"][:2]
 
-        # reduce the sampling of the vector points
         if max_points is not None:
             shape = data["data_x"].shape
             for axis, size in enumerate(shape):
                 if size > max_points:
-                    # sub-sample the data
                     idx_f = np.linspace(0, size - 1, max_points)
                     idx_i = np.round(idx_f).astype(int)
 
@@ -514,69 +411,10 @@ class VectorField(DataFieldBase):
         fill: Number | None = None,
         label: str | None = None,
     ) -> VectorField:
-        """Interpolate the data of this vector field to another grid.
-
-        Args:
-            grid (:class:`~pde.grids.base.GridBase`):
-                The grid of the new field onto which the current field is interpolated.
-            bc:
-                The boundary conditions applied to the field, which affects values close
-                to the boundary. If omitted, the argument `fill` is used to determine
-                values outside the domain.
-                {ARG_BOUNDARIES_OPTIONAL}
-            fill (Number, optional):
-                Determines how values out of bounds are handled. If `None`, a
-                `ValueError` is raised when out-of-bounds points are requested.
-                Otherwise, the given value is returned.
-            label (str, optional):
-                Name of the returned field
-
-        Returns:
-            Field of the same rank as the current one.
-        """
-        if self.grid.dim != grid.dim:
-            msg = f"Incompatible grid dimensions ({self.grid.dim:d} != {grid.dim:d})"
-            raise DimensionError(msg)
-
-        # determine the points at which data needs to be calculated
-        if (
-            self.grid.num_axes == grid.num_axes
-            and self.grid.__class__ is grid.__class__
-        ) or (  # UnitGrid and CartesianGrid should be treated the same here
-            isinstance(self.grid, CartesianGrid) and isinstance(grid, CartesianGrid)
-        ):
-            # convert within the same grid class
-            points = grid.cell_coords
-            # vectors are already given in the correct basis
-            data = self.interpolate(points, bc=bc, fill=fill)
-
-        elif isinstance(grid, CartesianGrid):
-            # convert Cartesian coordinates to coordinates in current grid
-            points = self.grid.c.pos_from_cart(grid.cell_coords)
-            points_grid_sym = self.grid._coords_symmetric(points)
-            # interpolate the data to the grid; this gives the vector in the grid basis
-            data_grid = self.interpolate(points_grid_sym, bc=bc, fill=fill)
-            # convert the vector to the cartesian basis
-            data = self.grid._vector_to_cartesian(points, data_grid)
-
-        else:
-            # this type of interpolation is not supported
-            grid_in = self.grid.__class__.__name__
-            grid_out = grid.__class__.__name__
-            msg = f"Can't interpolate from {grid_in} to {grid_out}"
-            raise NotImplementedError(msg)
-
-        return self.__class__(grid, data, label=label)
+        pass
 
     def _update_plot_components(self, reference: list[PlotReference]) -> None:
-        """Update a component plot with the current field values.
-
-        Args:
-            reference (list of :class:`PlotReference`):
-                All references of the plot to update
-        """
-        for i in range(self.grid.dim):
-            self[i]._update_plot(reference[i])
+        pass
 
     @plot_on_figure(update_method="_update_plot_components")
     def plot_components(
@@ -585,40 +423,7 @@ class VectorField(DataFieldBase):
         fig=None,
         **kwargs,
     ) -> list[PlotReference]:
-        r"""Visualize all the components of this vector field.
-
-        Args:
-            kind (str or list of str):
-                Determines the kind of the visualizations. Supported values are `image`
-                or `line`. Alternatively, `auto` determines the best visualization based
-                on the grid.
-            {PLOT_ARGS}
-            **kwargs:
-                All additional keyword arguments are forwarded to the actual plotting
-                function of all subplots.
-
-        Returns:
-            list of :class:`PlotReference`: Instances that contain information
-            to update all the plots with new data later.
-        """
-        # create all the subpanels
-        dim = self.grid.dim
-        axs = fig.subplots(nrows=1, ncols=dim, squeeze=False)
-
-        # plot all the elements onto the respective axes
-        kwargs.setdefault("action", "none")
-        kwargs["kind"] = kind
-        comps = self.grid.axes + self.grid.axes_symmetric
-        references = [
-            self[i].plot(
-                ax=axs[0][i],
-                title=f"{comps[i]} Component",
-                **kwargs,
-            )
-            for i in range(dim)
-        ]
-        # return the references for all subplots
-        return references
+        pass
 
     def _get_napari_layer_data(  # type: ignore
         self, max_points: int | None = None, args: dict[str, Any] | None = None
@@ -638,7 +443,6 @@ class VectorField(DataFieldBase):
         """
         result = {} if args is None else args.copy()
 
-        # extract the vector components in the format required by napari
         data = self.get_vector_data(max_points=max_points)
         vectors = np.empty((data["size"], 2, 2))
         xs, ys = np.meshgrid(data["x"], data["y"], indexing="ij")

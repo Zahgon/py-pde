@@ -1,7 +1,3 @@
-"""Defines the :mod:`jax` backend class.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -48,7 +44,6 @@ if TYPE_CHECKING:
 
 
 class JaxBackend(BackendBase[jax.Array]):
-    """Defines :mod:`jax` backend."""
 
     implementation = "jax"
     copy_data = True
@@ -118,25 +113,11 @@ class JaxBackend(BackendBase[jax.Array]):
 
     @property
     def device(self) -> jax.Device:
-        """The currently assigned jax device."""
-        return self._device
+        pass
 
     @device.setter
     def device(self, device: str) -> None:
-        """Set a new jax device."""
-        # determine which device we need to use
-        if device == "config":
-            device = self._config_parameter("device")
-        if device == "auto":
-            try:
-                self._device = jax.devices("gpu")[0]
-            except RuntimeError:
-                self._device = jax.devices("cpu")[0]
-        elif ":" in device:
-            name, dev_id = device.split(":", 1)
-            self._device = jax.devices(name)[int(dev_id)]
-        else:
-            self._device = jax.devices(device)[0]
+        pass
 
     def get_jax_dtype(self, dtype: DTypeLike) -> DTypeLike:
         """Convert numpy dtype to jax-compatible dtype.
@@ -149,19 +130,15 @@ class JaxBackend(BackendBase[jax.Array]):
             :class:`np.dtype`:
                 A proper dtype usable for jax
         """
-        # load the dtype cache of the current device
         type_cache = self._dtype_cache[self.device.device_kind]
         np_dtype: DTypeLike = np.dtype(dtype)
         try:
-            # try returning type from cache
             return type_cache[np_dtype]
         except KeyError:
             pass
 
-        # determine jax_dtype
         jax_dtype = jax.dtypes.canonicalize_dtype(np_dtype)
 
-        # store dtype in cache
         type_cache[np_dtype] = jax_dtype
         return jax_dtype
 
@@ -237,15 +214,12 @@ class JaxBackend(BackendBase[jax.Array]):
         axis = bc.axis
         rank = bc.rank
 
-        # get information of the virtual points (ghost cells)
         vp_idx = bc.grid.shape[bc.axis] + 1 if bc.upper else 0
         np_idx = bc._get_value_cell_index(with_ghost_cells=False)
         vp_value = make_virtual_point_evaluator(bc, backend=self)
 
-        # determine shape of data arrays
         data_full_shape = (bc.grid.dim,) * rank + bc.grid._shape_full
         if normal:
-            # this has not been tested
             value_shape = (bc.grid.dim,) * max(rank - 1, 0) + tuple(
                 bc.grid.shape[i] for i in range(bc.grid.num_axes) if i != axis
             )
@@ -379,7 +353,6 @@ class JaxBackend(BackendBase[jax.Array]):
                 return data_full.at[..., 1:-1, 1:-1, 1:-1].set(data_valid)
             raise NotImplementedError
 
-        # just set the valid elements and leave ghost cells with arbitrary values
         return set_valid
 
     def make_ghost_cell_setter(self, bcs: BoundariesBase) -> JaxGhostCellSetter:  # type: ignore
@@ -398,7 +371,6 @@ class JaxBackend(BackendBase[jax.Array]):
         if isinstance(bcs, BoundariesList):
             grid = bcs.grid
 
-            # set the valid elements and the ghost cells according to boundary condition
             shape_in_full = (grid.dim,) * bcs.rank + grid._shape_full
             ghost_cell_setters = [
                 self._make_local_ghost_cell_setter(bc_local)
@@ -465,27 +437,7 @@ class JaxBackend(BackendBase[jax.Array]):
         return set_valid_and_bcs
 
     def make_integrator(self, grid: GridBase) -> Callable[[jax.Array], jax.Array]:
-        """Return function that integrates discretized data over a grid.
-
-        Args:
-            grid (:class:`~pde.grid.base.GridBase`):
-                Grid for which the integrator is defined
-
-        Returns:
-            A function that takes a numpy array and returns the integral with the
-            correct weights given by the cell volumes.
-        """
-        spatial_dims = tuple(range(-grid.num_axes, 0))
-        cell_volumes = self.numpy_to_native(
-            np.broadcast_to(grid.cell_volumes, grid.shape).astype(np.float64)
-        )
-
-        @self.compile_function
-        def integrate_jax(arr: jax.Array) -> jax.Array:
-            """Integrate data using cell volumes."""
-            return jnp.sum(arr * cell_volumes, axis=spatial_dims)
-
-        return integrate_jax
+        pass
 
     def make_operator_no_bc(
         self,
@@ -524,14 +476,11 @@ class JaxBackend(BackendBase[jax.Array]):
             signature (arr: NumericArray, out: NumericArray), so they `out` array need
             to be supplied explicitly.
         """
-        # obtain details about the operator
         operator_info = self.get_operator_info(grid, operator)
         dtype = self.get_jax_dtype(dtype or np.double)
 
-        # create an operator with or without BCs
         jax_operator = operator_info.factory(grid, **kwargs)
 
-        # compile the function and move it to the device
         return self.compile_function(jax_operator)
 
     @cached_method()
@@ -578,11 +527,9 @@ class JaxBackend(BackendBase[jax.Array]):
             callable: the function that applies the operator. This function has the
             signature (arr: NumericArray, out: NumericArray = None, args=None).
         """
-        # determine the operator for the chosen backend
         operator_info = self.get_operator_info(grid, operator)
         operator_raw = operator_info.factory(grid, **kwargs)
 
-        # set the valid data
         set_valid_and_bcs = self.make_full_data_setter(bcs=bcs)
 
         @self.compile_function
@@ -591,14 +538,7 @@ class JaxBackend(BackendBase[jax.Array]):
             out: jax.Array | None = None,
             args: dict[str, Any] | None = None,
         ) -> jax.Array:
-            """Set boundary conditions and apply operator."""
-            if out is not None:
-                msg = "`jax` arrays are immutable and cannot use `out`"
-                raise RuntimeError(msg)
-            # set boundary conditions
-            arr_full = set_valid_and_bcs(arr, args=args)
-            # apply operator
-            return operator_raw(arr_full)  # type: ignore
+            pass
 
         return apply_op_jax
 
@@ -713,7 +653,6 @@ class JaxBackend(BackendBase[jax.Array]):
         import sympy
         from sympy.printing.numpy import JaxPrinter
 
-        # collect all the user functions
         user_functions = expression.user_funcs.copy()
         if user_funcs is not None:
             user_functions.update(user_funcs)
@@ -722,14 +661,11 @@ class JaxBackend(BackendBase[jax.Array]):
             k: self.compile_function(v) for k, v in user_functions.items()
         }
 
-        # initialize the printer that deals with numpy arrays correctly
 
         class ListArrayPrinter(JaxPrinter):
-            """Special sympy printer returning arrays as lists."""
 
             def _print_ImmutableDenseNDimArray(self, arr):
-                arrays = ", ".join(f"{self._print(expr)}" for expr in arr)
-                return f"[{arrays}]"
+                pass
 
         printer = ListArrayPrinter(
             {
@@ -740,11 +676,9 @@ class JaxBackend(BackendBase[jax.Array]):
             }
         )
 
-        # determine the list of variables that the function depends on
         variables = (expression.vars,) if single_arg else tuple(expression.vars)
         constants = tuple(expression.consts)
 
-        # turn the expression into a callable function
         self._logger.info("Parse sympy expression `%s`", expression._sympy_expr)
         func = sympy.lambdify(
             variables + constants,
@@ -753,9 +687,6 @@ class JaxBackend(BackendBase[jax.Array]):
             printer=printer,
         )
 
-        # Apply the constants if there are any. Note that we use this pattern of a
-        # partial function instead of replacing the constants in the sympy expression
-        # directly since sympy does not work well with numpy arrays.
         if constants:
             const_values = tuple(
                 self.numpy_to_native(expression.consts[c]) for c in constants
@@ -764,7 +695,7 @@ class JaxBackend(BackendBase[jax.Array]):
             func = self.compile_function(func)
 
             def result(*args):
-                return func(*args, *const_values)
+                pass
 
         else:
             result = func
@@ -773,158 +704,17 @@ class JaxBackend(BackendBase[jax.Array]):
     def _make_expression_array(
         self, expression: TensorExpression, *, single_arg: bool = True
     ) -> Callable[[jax.Array, jax.Array | tuple[jax.Array, ...]], jax.Array]:
-        """Compile the tensor expression such that a jax array is returned.
-
-        Args:
-            expression (:class:`~pde.tools.expression.TensorExpression`):
-                The expression that is converted to a function
-            single_arg (bool):
-                Whether the compiled function expects all arguments as a single array
-                or whether they are supplied individually.
-
-        Returns:
-            Function that returns the evaluated tensor expressions. The shape of the
-            returned array is given by the shape of the tensor plus the shape of the
-            input arrays.
-        """
-        import sympy
-
-        if not isinstance(expression._sympy_expr, sympy.Array):
-            msg = "Expression must be an array"
-            raise TypeError(msg)
-        shape = expression._sympy_expr.shape  # shape of the output tensor
-        rank = len(shape)
-
-        # generate list of individual expressions
-        funcs = np.empty(shape, dtype=object)
-        for i in np.ndindex(*shape):
-            funcs[i] = self.make_expression_function(expression[i], single_arg=True)
-        funcs = funcs.tolist()
-
-        def _expression_array(args: jax.Array | tuple[jax.Array, ...] = ()):
-            """Function that evaluates each element of the tensor expression"""
-            # determine shape of output array
-            if jnp.isscalar(args) or len(args) == 0:
-                arr_shape: tuple[int, ...] = ()
-            else:
-                arr_shape = jnp.asarray(args[0]).shape
-            out = jnp.empty(shape + arr_shape)
-
-            # fill each element of the output tensor
-            for i in np.ndindex(*shape):
-                if rank == 0:
-                    field = funcs(args)
-                elif rank == 1:
-                    field = funcs[i[0]](args)
-                elif rank == 2:
-                    field = funcs[i[0]][i[1]](args)
-                else:
-                    raise NotImplementedError
-                out = out.at[i].set(field)
-            return out
-
-        # add support for giving fields as separate arguments
-        if single_arg:
-            expression_array = _expression_array
-        else:
-
-            def expression_array(*args):
-                return _expression_array(args)
-
-        return self.compile_function(expression_array)  # type: ignore
+        pass
 
     def make_pde_rhs(
         self, eq: PDEBase, state: TField
     ) -> Callable[[jax.Array, float], jax.Array]:
-        """Return a function for evaluating the right hand side of the PDE.
-
-        Args:
-            eq (:class:`~pde.pdes.base.PDEBase`):
-                The object describing the differential equation
-            state (:class:`~pde.fields.FieldBase`):
-                An example for the state from which information can be extracted
-
-        Returns:
-            Function returning deterministic part of the right hand side of the PDE.
-        """
-        try:
-            make_rhs = eq.make_evolution_rate
-        except AttributeError as err:
-            msg = (
-                "The right-hand side of the PDE is not implemented using the "
-                f"`{self.name}` backend. To add the implementation, provide the "
-                "method `make_evolution_rate`, which should return a compilable "
-                "function calculating the evolution rate."
-            )
-            raise NotImplementedError(msg) from err
-        else:
-            rhs_native = make_rhs(state, backend=self)
-
-        # get the compiled right hand side
-        return self.compile_function(rhs_native)
+        pass
 
     def make_gaussian_noise(
         self, field: TField, *, rng: np.random.Generator
     ) -> Callable[[], jax.Array]:
-        """Create a function generating Gaussian white noise.
-
-        Args:
-            field (:class:`~pde.fields.base.FieldBase`):
-                An example for the state from which the grid and other information can
-                be extracted
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-                used to initialize the seed.
-        """
-        from jax import random as jrandom
-        from jax.experimental.random import stateful_rng
-
-        data_shape: tuple[int, ...] = field.data.shape
-
-        # make sure the data is created on the right device
-        with jax.default_device(self.device):
-            # initialize jax random number generator with numpy random number
-            seed = rng.integers(0, np.iinfo(np.uint32).max + 1)
-            jax_rng = stateful_rng(seed)
-
-            @self.compile_function
-            def gaussian_noise() -> jax.Array:
-                """Helper function returning a noise realization."""
-                key = jax_rng.key()
-                return jrandom.normal(key, shape=data_shape)
-
-        return gaussian_noise
+        pass
 
     def make_stepper(self, solver: SolverBase, state: TField) -> StepperType:
-        """Create a field-based stepping function for a given solver.
-
-        Args:
-            solver (:class:`~pde.solvers.base.SolverBase`):
-                The solver instance, which determines how the stepper is constructed
-            state (:class:`~pde.fields.base.FieldBase`):
-                An example for the state from which the grid and other information can
-                be extracted
-
-        Returns:
-            Function that can be called to advance the `state` from time `t_start` to
-            time `t_end`. The function call signature is `(state: numpy.ndarray,
-            t_start: float, t_end: float)`
-        """
-        from ._solvers import make_inner_stepper
-
-        assert solver.backend == self
-
-        # create the backend-level stepping function
-        inner_stepper = make_inner_stepper(solver, state)
-
-        def stepper(state: TField, t_start: float, t_end: float) -> float:
-            """Advance `state` by executing the backend-level stepping function."""
-            # push state data to native backend
-            state_tensor: jax.Array = solver.backend.numpy_to_native(state.data)
-            # execute the backend-level stepping function
-            state_tensor, t_last = inner_stepper(state_tensor, t_start, t_end)
-            # retrieve data from native backend
-            state.data[:] = solver.backend.native_to_numpy(state_tensor)
-            return t_last
-
-        return stepper  # type: ignore
+        pass

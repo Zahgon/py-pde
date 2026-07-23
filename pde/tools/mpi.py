@@ -1,19 +1,3 @@
-"""Auxiliary functions and variables for dealing with MPI multiprocessing.
-
-Warning:
-    These functions are mostly no-ops unless MPI is properly installed and python code
-    was started using :code:`mpirun` or :code:`mpiexec`. Please refer to the
-    documentation of your MPI distribution for details.
-
-.. autosummary::
-   :nosignatures:
-
-   mpi_send
-   mpi_recv
-   mpi_allreduce
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -29,7 +13,6 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
-# Initialize assuming that we run serial code if `mpi4py` is not available
 initialized: bool = False
 """bool: Flag determining whether mpi was initialized (and is available)"""
 
@@ -41,7 +24,6 @@ rank: int = 0
 
 
 class _OperatorRegistry:
-    """Collection of operators that MPI supports."""
 
     _name_ids: dict[str, int]
     _ids_operators: dict[int, MPI.Op]
@@ -56,9 +38,7 @@ class _OperatorRegistry:
         self._ids_operators[op_id] = op
 
     def id(self, name_or_id: int | str) -> int:
-        if isinstance(name_or_id, int):
-            return name_or_id
-        return self._name_ids[name_or_id]
+        pass
 
     def operator(self, name_or_id: int | str) -> MPI.Op:
         if isinstance(name_or_id, str):
@@ -75,12 +55,10 @@ class _OperatorRegistry:
 
 MPIOperator = _OperatorRegistry()
 
-# read state of the current MPI node
 try:
     from mpi4py import MPI
 except ImportError:
     if int(os.environ.get("PMI_SIZE", "1")) > 1:
-        # environment variable indicates that we are in a parallel program
         sys.exit(
             "ERROR: Detected multiprocessing run, but could not import python "
             "package `mpi4py`"
@@ -124,13 +102,7 @@ def mpi_recv(data: NumericArray, source: int, tag: int) -> None:
 
 
 def mpi_bcast(data: T, root: int = 0) -> T:
-    """Broadcast data from root node to all other MPI nodes.
-
-    Args:
-        data: The data being sent
-        root (int): The ID of the sending node
-    """
-    return MPI.COMM_WORLD.bcast(data, root=root)  # type: ignore
+    pass
 
 
 def mpi_allreduce(data, operator: int | str):
@@ -150,38 +122,15 @@ def mpi_allreduce(data, operator: int | str):
         The accumulated data
     """
     if not parallel_run:
-        # in a serial run, we can always return the value as is
         return data
 
     if isinstance(data, np.ndarray):
-        # synchronize an array
         out = np.empty_like(data)
         MPI.COMM_WORLD.Allreduce(data, out, op=MPIOperator.operator(operator))
         return out
 
-    # synchronize a single value
     return MPI.COMM_WORLD.allreduce(data, op=MPIOperator.operator(operator))
 
 
 def mpi_excepthook(exc_type, exc_value, exc_tb):
-    """Print uncaught exceptions with rank information and abort the MPI job.
-
-    This function is intended to be assigned to :data:`sys.excepthook` in MPI runs.
-    It formats the traceback on the local rank, writes the error to stderr, flushes
-    stdio streams, and then calls :meth:`MPI.Comm.Abort` to terminate all ranks.
-
-    Args:
-        exc_type: Exception class of the uncaught exception.
-        exc_value: Exception instance.
-        exc_tb: Traceback object of the uncaught exception.
-    """
-    msg = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
-    print(f"\n[FATAL] rank={rank}/{size}\n{msg}", file=sys.stderr, flush=True)
-    try:
-        sys.stderr.flush()
-        sys.stdout.flush()
-    finally:
-        # we need to make sure MPI is imported
-        from mpi4py import MPI
-
-        MPI.COMM_WORLD.Abort(1)
+    pass

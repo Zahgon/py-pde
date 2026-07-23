@@ -1,10 +1,3 @@
-"""Defines a class storing data on the file system as a compressed movie.
-
-This package requires the optional :mod:`ffmpeg-python` package to use FFmpeg for
-reading and writing movies.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -49,7 +42,6 @@ def _get_limits(value: float | ArrayLike, dim: int) -> NumericArray:
 
 def _import_ffmpeg() -> types.ModuleType:
     """Import `ffmpeg` package, warning when incorrect package is installed."""
-    # try to figure out which `ffmpeg` package is installed
     try:
         from importlib.metadata import packages_distributions
 
@@ -57,7 +49,6 @@ def _import_ffmpeg() -> types.ModuleType:
         pass  # the packages_distributions function was only added in python 3.10
 
     else:
-        # check whether `ffmpeg` refers to the correct package
         packages = packages_distributions().get("ffmpeg", [])
         if len(packages) == 1:
             name = packages[0]
@@ -74,34 +65,12 @@ def _import_ffmpeg() -> types.ModuleType:
                 stacklevel=2,
             )
 
-    # import package
     import ffmpeg
 
     return ffmpeg  # type: ignore
 
 
 class MovieStorage(StorageBase):
-    """Store discretized fields in a movie file.
-
-    This storage only works when the `ffmpeg` program and :mod:`ffmpeg` is installed.
-    The default codec is `FFV1 <https://en.m.wikipedia.org/wiki/FFV1>`_, which supports
-    lossless compression for various configurations. Not all video players support this
-    codec, but `VLC <https://www.videolan.org>`_ usually works quite well.
-
-    Note that important meta information is stored as a comment in the movie, so this
-    data must not be deleted or altered if the video should be read again.
-
-    Warning:
-        This storage potentially compresses data and can thus lead to loss of some
-        information. The data quality depends on many parameters, but most important are
-        the bits per channel of the video format and the range that is encoded
-        (determined by `vmin` and `vmax`).
-
-        Note also that selecting individual time points might be quite slow since the
-        video needs to be read from the beginning each time. Instead, it is much more
-        efficient to process entire videos (by iterating over them or using
-        :func:`~pde.storage.movie.MovieStorage.items()`).
-    """
 
     def __init__(
         self,
@@ -159,8 +128,6 @@ class MovieStorage(StorageBase):
                 default only emits warnings and errors, but setting this to `"info"` can
                 be useful to get additional information about the encoding.
         """
-        # We need to define some quantities early to ensure a graceful cleanup since
-        # the `close` method may be called in case of errors in __init__.
         self._ffmpeg: Any = None
         self._times_file: io.TextIOBase | None = None
         if not module_available("ffmpeg"):
@@ -223,71 +190,7 @@ class MovieStorage(StorageBase):
         return json.dumps(info)
 
     def _read_metadata(self) -> None:
-        """Read metadata from video and store it in :attr:`info`"""
-        ffmpeg = _import_ffmpeg()  # lazy loading so it's not a hard dependence
-
-        path = Path(self.filename)
-        if not path.exists():
-            msg = f"File `{path}` does not exist"
-            raise OSError(msg)
-        info = ffmpeg.probe(path)
-
-        # sanity checks on the video
-        nb_streams = info["format"]["nb_streams"]
-        if nb_streams != 1:
-            self._logger.warning("Only using first of %d streams", nb_streams)
-
-        tags = info["format"].get("tags", {})
-        # read comment field, which can be either lower case or upper case
-        raw_comment = tags.get("comment", tags.get("COMMENT", "{}"))
-        if raw_comment == "{}":
-            self._logger.warning("Could not find metadata written by `py-pde`")
-        metadata = json.loads(shlex.split(raw_comment)[0])
-
-        version = metadata.pop("version", 1)
-        if version != 1:
-            self._logger.warning("Unknown metadata version `%d`", version)
-        self.vmin = metadata.pop("vmin", 0)
-        self.vmax = metadata.pop("vmax", 1)
-        self.info.update(metadata)
-
-        # read information from the first stream
-        stream = info["streams"][0]
-        try:
-            self.info["num_frames"] = int(stream["nb_frames"])
-        except KeyError:
-            # frame count is not directly in the video
-            # => try determining it from the duration
-            try:
-                fps = Fraction(stream.get("avg_frame_rate", None))
-                duration = parse_duration(stream.get("tags", {}).get("DURATION"))
-            except TypeError as err:
-                msg = "Frame count could not be read from video"
-                raise RuntimeError(msg) from err
-            else:
-                self.info["num_frames"] = int(duration.total_seconds() * float(fps))
-        self.info["width"] = stream["width"]
-        self.info["height"] = stream["height"]
-        if self.video_format == "auto":
-            video_format = self.info.get("video_format")
-            if video_format is None:
-                video_format = stream.get("pix_fmt")
-            if video_format is None:
-                msg = "Could not determine video format from file"
-                raise RuntimeError(msg)
-        else:
-            video_format = self.video_format
-        try:
-            self._format = FFmpeg.formats[video_format]
-        except KeyError:
-            self._logger.warning("Unknown pixel format `%s`", video_format)
-        else:
-            if self._format.pix_fmt_file != stream.get("pix_fmt"):
-                self._logger.info(
-                    "Pixel format differs from requested one: %s != %s",
-                    self._format.pix_fmt_file,
-                    stream.get("pix_fmt"),
-                )
+        pass
 
     def _init_normalization(self, field: FieldBase) -> None:
         """Initialize the normalizations of the color information.
@@ -314,8 +217,7 @@ class MovieStorage(StorageBase):
 
     @property
     def _filename_times(self) -> Path:
-        """str: the filename of the file to whichtime stamps are written"""
-        return self.filename.with_suffix(self.filename.suffix + ".times")
+        pass
 
     def start_writing(self, field: FieldBase, info: InfoDict | None = None) -> None:
         """Initialize the storage for writing data.
@@ -336,8 +238,6 @@ class MovieStorage(StorageBase):
             msg = "ffmpeg process already started"
             raise RuntimeError(msg)
 
-        # delete data if truncation is requested. This is for instance necessary
-        # to remove older data with incompatible data_shape
         if self.write_mode == "truncate":
             self.clear()
         elif self.write_mode == "truncate_once":
@@ -347,12 +247,10 @@ class MovieStorage(StorageBase):
             msg = "Appending to movies is not possible"
             raise NotImplementedError(msg)
 
-        # initialize the writing, setting current data shape
         super().start_writing(field, info=info)
         if info:
             self.info.update(info)
 
-        # get spatial dimension of the video
         self._grid = field.grid
         if self._grid.num_axes == 1:
             width, height = field.grid.shape[0], 1
@@ -362,7 +260,6 @@ class MovieStorage(StorageBase):
             msg = "Cannot use grid with more than two axes"
             raise RuntimeError(msg)
 
-        # get color channel information
         if self.video_format == "auto":
             channels = field._data_flat.shape[0]
             video_format = FFmpeg.find_format(channels, self.bits_per_channel)
@@ -381,10 +278,8 @@ class MovieStorage(StorageBase):
             raise NotImplementedError(msg)
         self._frame_shape = (width, height, self._format.channels)
 
-        # set up the normalization
         self._init_normalization(field)
 
-        # set input
         self._logger.debug("Start ffmpeg process for `%s`", self.filename)
         input_args = {
             "format": "rawvideo",
@@ -393,19 +288,15 @@ class MovieStorage(StorageBase):
             "loglevel": self.loglevel,
         }
         f_input = ffmpeg.input("pipe:", **input_args)
-        # set output format
         output_args = {
             "vcodec": self._format.codec,
             "pix_fmt": self._format.pix_fmt_file,
             "metadata": "comment=" + shlex.quote(self._get_metadata()),
         }
         if "264" in self._format.codec:
-            # set extra options for the H.264 codec
             output_args["crf"] = "0"  # Constant Rate Factor (lower = less compression)
-            # make the H.264 codec use the full color range:
             output_args["bsf"] = "h264_metadata=video_full_range_flag=1"
         if self.bitrate > 0:
-            # set the specified bitrate
             output_args["video_bitrate"] = str(self.bitrate)
         f_output = f_input.output(filename=self.filename, **output_args)
         self._ffmpeg = f_output.run_async(pipe_stdin=True)  # start process
@@ -429,16 +320,13 @@ class MovieStorage(StorageBase):
                 "Writing not initialized. Call "
                 f"`{self.__class__.__name__}.start_writing`"
             )
-        # normalization and video format have been initialized
         assert self._grid is not None
         assert self._norms is not None
         assert self._format is not None
 
         if self._times_file:
-            # write exact time to file
             self._times_file.write(f"{time}\n")
         else:
-            # check whether time increases as expected
             t_start = self.info.get("t_start")
             if t_start is None:
                 t_start = 0
@@ -449,27 +337,21 @@ class MovieStorage(StorageBase):
                     self._logger.warning("Time mismatch: %g != %g", time, time_expect)
                     self.info["time_mismatch"] = True
 
-        # make sure there are two spatial dimensions
         grid_dim = self._grid.num_axes
         if grid_dim > 2:
             raise NotImplementedError
         if grid_dim == 1:
             data = data.reshape((*data.shape, 1))
-        # check spatial dimensions
         assert data.ndim >= 2
         assert data.shape[-2:] == self._frame_shape[:2]
 
-        # ensure the data has the shape extra_dim x width x height
-        # where `extra_dim` are separated fields or capture the rank of the field
         if data.ndim == 2:
             data = data.reshape((1, *data.shape))  # explicitly scalar data
         elif data.ndim > 3:
-            # collapse first dimensions, so we have three in total
             data = data.reshape((-1, *data.shape[-2:]))
         assert len(self._frame_shape) == data.ndim == 3
         assert len(self._norms) == data.shape[0]  # same non-spatial dimension
 
-        # map data values to frame values
         frame_data = np.zeros(self._frame_shape, dtype=self._format.dtype)
         for i, norm in enumerate(self._norms):
             if not self._warned_normalization:
@@ -483,7 +365,6 @@ class MovieStorage(StorageBase):
             data_norm = norm(data[i, ...])
             frame_data[..., i] = self._format.data_to_frame(data_norm)
 
-        # write the new data
         self._ffmpeg.stdin.write(frame_data.tobytes())
         self.info["num_frames"] += 1
 
@@ -503,137 +384,21 @@ class MovieStorage(StorageBase):
 
     @cached_property()
     def times(self):
-        """:class:`~numpy.ndarray`: The times at which data is available."""
-        times = None
-        if "video_format" not in self.info:
-            self._read_metadata()
-
-        if self.info.get("write_times", False):
-            # video announces that timestamps have been written to file
-            try:
-                times = np.loadtxt(self._filename_times)
-            except OSError:
-                self._logger.warning(
-                    "Could not read time stamps from file `%s`. "
-                    "Return equidistant times instead.",
-                    self._filename_times,
-                )
-
-        if times is None:
-            # The times need to be re-created from the start and dt information
-            t_start = self.info.get("t_start")
-            if t_start is None:
-                t_start = 0
-            dt = self.info.get("dt", 1)
-            times = t_start + dt * np.arange(len(self))
-
-        return times
+        pass
 
     def _iter_data(self) -> Iterator[NumericArray]:
-        """Iterate over all stored fields."""
-        ffmpeg = _import_ffmpeg()  # lazy loading so it's not a hard dependence
-
-        if "width" not in self.info:
-            self._read_metadata()
-        if self._field is None:
-            self._init_field()
-        assert self._field is not None
-        self._init_normalization(self._field)
-        assert self._norms is not None
-        frame_shape = (self.info["width"], self.info["height"], self._format.channels)
-        data_shape = (len(self._norms), self.info["width"], self.info["height"])
-        data = np.empty(data_shape, dtype=self._dtype)
-        frame_bytes = np.prod(frame_shape) * self._format.bytes_per_channel
-
-        # iterate over entire movie
-        f_input = ffmpeg.input(self.filename, loglevel=self.loglevel)
-        f_output = f_input.output(
-            "pipe:", format="rawvideo", pix_fmt=self._format.pix_fmt_data
-        )
-        proc = f_output.run_async(pipe_stdout=True)
-        while True:
-            read_bytes = proc.stdout.read(frame_bytes)
-            if not read_bytes:
-                break
-            frame = np.frombuffer(read_bytes, self._format.dtype).reshape(frame_shape)
-
-            for i, norm in enumerate(self._norms):
-                frame_data = self._format.data_from_frame(frame[:, :, i])
-                data[i, :, :] = norm.inverse(frame_data)
-
-            yield data
+        pass
 
     @property
     def data(self):
-        """:class:`~numpy.ndarray`: The actual data for all times."""
-        it = self._iter_data()  # get the iterator of all data
-        first_frame = next(it)  # get the first frame to obtain necessary information
-        # allocate memory for all data
-        data = np.empty((len(self), *first_frame.shape), dtype=first_frame.dtype)
-        data[0] = first_frame  # set the first frame
-        for i, frame_data in enumerate(it, 1):  # set all subsequent frames
-            data[i] = frame_data
-        return data
+        pass
 
     def _get_field(self, t_index: int) -> FieldBase:
-        """Return the field corresponding to the given time index.
-
-        Load the data given an index, i.e., the data at time `self.times[t_index]`.
-
-        Args:
-            t_index (int):
-                The index of the data to load
-
-        Returns:
-            :class:`~pde.fields.FieldBase`:
-            The field class containing the grid and data
-        """
-        ffmpeg = _import_ffmpeg()  # lazy loading so it's not a hard dependence
-
-        if t_index < 0:
-            t_index += len(self)
-
-        if not 0 <= t_index < len(self):
-            msg = "Time index out of range"
-            raise IndexError(msg)
-
-        if "width" not in self.info:
-            self._read_metadata()
-        if self._field is None:
-            self._init_field()
-        assert self._field is not None
-        self._init_normalization(self._field)
-        assert self._norms is not None
-        frame_shape = (self.info["width"], self.info["height"], self._format.channels)
-        data_shape = (len(self._norms), self.info["width"], self.info["height"])
-        data = np.empty(data_shape, dtype=self._dtype)
-
-        # iterate over entire movie
-        f_input = ffmpeg.input(self.filename, loglevel=self.loglevel)
-        f_input = f_input.filter("select", f"gte(n,{t_index})")
-        f_output = f_input.output(
-            "pipe:", vframes=1, format="rawvideo", pix_fmt=self._format.pix_fmt_data
-        )
-        read_bytes, _ = f_output.run(capture_stdout=True)
-        if not read_bytes:
-            msg = "Could not read any data"
-            raise OSError(msg)
-        frame = np.frombuffer(read_bytes, self._format.dtype).reshape(frame_shape)
-
-        for i, norm in enumerate(self._norms):
-            frame_data = self._format.data_from_frame(frame[:, :, i])
-            data[i, :, :] = norm.inverse(frame_data)
-
-        # create the field with the data of the given index
-        assert self._field is not None
-        field = self._field.copy()
-        field.data = data.reshape(field.data.shape)
-        return field
+        pass
 
     def __iter__(self) -> Iterator[FieldBase]:
         """Iterate over all stored fields."""
         for data in self._iter_data():
-            # create the field with the data of the given index
             assert self._field is not None
             field = self._field.copy()
             field.data = data.reshape(field.data.shape)
@@ -650,50 +415,4 @@ class MovieStorage(StorageBase):
         *,
         transformation: Callable[[FieldBase, float], FieldBase] | None = None,
     ) -> StorageTracker:
-        """Create object that can be used as a tracker to fill this storage.
-
-        Args:
-            interrupts:
-                {ARG_TRACKER_INTERRUPT}
-            transformation (callable, optional):
-                A function that transforms the current state into a new field or field
-                collection, which is then stored. This allows to store derived
-                quantities of the field during calculations. The argument needs to be a
-                callable function taking 1 or 2 arguments. The first argument always is
-                the current field, while the optional second argument is the associated
-                time.
-
-        Returns:
-            :class:`StorageTracker`: The tracker that fills the current storage
-
-        Example:
-            The `transformation` argument allows storing additional fields:
-
-            .. code-block:: python
-
-                def add_to_state(state):
-                    transformed_field = state.smooth(1)
-                    return field.append(transformed_field)
-
-
-                storage = pde.MemoryStorage()
-                tracker = storage.tracker(1, transformation=add_to_state)
-                eq.solve(..., tracker=tracker)
-
-            In this example, :obj:`storage` will contain a trajectory of the fields of
-            the simulation as well as the smoothed fields. Other transformations are
-            possible by defining appropriate :func:`add_to_state`
-        """
-        interrupts = parse_interrupt(interrupts)
-
-        if not (self.write_times or isinstance(interrupts, ConstantInterrupts)):
-            self._logger.warning(
-                "Use `write_times=True` to write times for complex interrupts"
-            )
-        # store data for common case of constant intervals
-        self.info["dt"] = getattr(interrupts, "dt", 1)
-        self.info["t_start"] = getattr(interrupts, "t_start", 0)
-
-        return StorageTracker(
-            storage=self, interrupts=interrupts, transformation=transformation
-        )
+        pass

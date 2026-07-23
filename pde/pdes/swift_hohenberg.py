@@ -1,7 +1,3 @@
-"""The Swift-Hohenberg equation.
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -21,18 +17,6 @@ if TYPE_CHECKING:
 
 
 class SwiftHohenbergPDE(PDEBase):
-    r"""The Swift-Hohenberg equation.
-
-    The mathematical definition is
-
-    .. math::
-        \partial_t c =
-            \left[\epsilon - \left(k_c^2 + \nabla^2\right)^2\right] c
-            + \delta \, c^2 - c^3
-
-    where :math:`c` is a scalar field and :math:`\epsilon`, :math:`k_c^2`, and
-    :math:`\delta` are parameters of the equation.
-    """
 
     explicit_time_dependence = False
     default_bc = "auto_periodic_neumann"
@@ -74,80 +58,16 @@ class SwiftHohenbergPDE(PDEBase):
 
     @property
     def expression(self) -> str:
-        """str: the expression of the right hand side of this PDE"""
-        return (
-            f"{expr_prod(self.rate - self.kc2**2, 'c')} - c³"
-            f" + {expr_prod(self.delta, 'c²')}"
-            f" - ∇²({expr_prod(2 * self.kc2, 'c')} + ∇²c)"
-        )
+        pass
 
     def evolution_rate(  # type: ignore
         self,
         state: ScalarField,
         t: float = 0,
     ) -> ScalarField:
-        """Evaluate the right hand side of the PDE.
-
-        Args:
-            state (:class:`~pde.fields.ScalarField`):
-                The scalar field describing the concentration distribution
-            t (float):
-                The current time point
-
-        Returns:
-            :class:`~pde.fields.ScalarField`:
-            Scalar field describing the evolution rate of the PDE
-        """
-        if not isinstance(state, ScalarField):
-            msg = "`state` must be ScalarField"
-            raise TypeError(msg)
-        state_laplace = state.laplace(bc=self.bc, args={"t": t})
-        state_laplace2 = state_laplace.laplace(bc=self.bc_lap, args={"t": t})
-
-        result = (
-            (self.rate - self.kc2**2) * state
-            - 2 * self.kc2 * state_laplace
-            - state_laplace2
-            + self.delta * state**2
-            - state**3
-        )
-        result.label = "evolution rate"
-        return result  # type: ignore
+        pass
 
     def make_evolution_rate(
         self, state: ScalarField, backend: BackendBase
     ) -> Callable[[TNativeArray, float], TNativeArray]:
-        """Create a compiled function evaluating the right hand side of the PDE.
-
-        Args:
-            state (:class:`~pde.fields.ScalarField`):
-                An example for the state defining the grid and data types
-            backend (str or :class:`~pde.backends.base.BackendBase`):
-                The backend used for numerical operations
-
-        Returns:
-            A function with signature `(state_data, t)`, which can be called with an
-            instance of the state data and time to obtain the associated evolution rate.
-        """
-        rate = self.rate
-        kc2 = self.kc2
-        delta = self.delta
-
-        args: dict[str, Any] = {"backend": backend, "dtype": state.dtype}
-        laplace = state.grid.make_operator(operator="laplace", bc=self.bc, **args)
-        laplace2 = state.grid.make_operator(operator="laplace", bc=self.bc_lap, **args)
-
-        def pde_rhs(state_data, t=0):
-            """Evaluate right hand side of PDE."""
-            state_laplace = laplace(state_data, args={"t": t})
-            state_laplace2 = laplace2(state_laplace, args={"t": t})
-
-            return (
-                (rate - kc2**2) * state_data
-                - 2 * kc2 * state_laplace
-                - state_laplace2
-                + delta * state_data**2
-                - state_data**3
-            )
-
-        return pde_rhs
+        pass

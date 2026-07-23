@@ -1,8 +1,3 @@
-"""Defines a class storing data on the file system using the hierarchical data format
-(hdf)
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -24,7 +19,6 @@ if TYPE_CHECKING:
 
 
 class FileStorage(StorageBase):
-    """Store discretized fields in a hdf5 file."""
 
     def __init__(
         self,
@@ -99,15 +93,7 @@ class FileStorage(StorageBase):
 
     @property
     def _file_state(self) -> str:
-        """str: the state that the file is currently in"""
-        if self._file is None:
-            return "closed"
-        if self._file.mode == "r":
-            return "reading"
-        if self._file.mode == "r+":
-            return "writing"
-        msg = f"Do not understand mode `{self._file.mode}"
-        raise NotImplementedError(msg)
+        pass
 
     def close(self) -> None:
         """Close the currently opened file."""
@@ -175,11 +161,9 @@ class FileStorage(StorageBase):
         state = self._file_state
 
         if mode == "reading":
-            # open file for reading
             if state in ["reading", "appending", "writing"]:
                 return  # we can read data when file is open for writing
 
-            # close file to open it again for reading or appending
             if self._file:
                 self._file.close()
             self._logger.info("Open file `%s` for reading", self.filename)
@@ -196,7 +180,6 @@ class FileStorage(StorageBase):
             self._data_length = self.info.get("data_length")  # type: ignore
 
         elif mode == "appending":
-            # open file for writing without deleting data
             if state in ["appending", "writing"]:
                 return  # we are already in a mode where we can append data
             if self.keep_opened and self._is_writing:
@@ -204,16 +187,13 @@ class FileStorage(StorageBase):
                 raise RuntimeError(msg)
             self.close()
 
-            # open file for reading or appending
             self._logger.info("Open file `%s` for appending", self.filename)
             self._file = h5py.File(self.filename, mode="a")
 
             if "times" in self._file and "data" in self._file:
-                # extract data from datasets in the existing file
                 self._times = self._file["times"]
                 self._data = self._file["data"]
 
-                # extract information
                 for k, v in self._file.attrs.items():
                     self.info[k] = json.loads(v)
                 self._data_shape = self.data.shape[1:]
@@ -221,7 +201,6 @@ class FileStorage(StorageBase):
                 self._data_length = self.info.get("data_length", self.data.shape[0])
 
             else:
-                # create new datasets
                 self._times = self._create_hdf_dataset("times")
                 self._data = self._create_hdf_dataset(
                     "data",
@@ -234,7 +213,6 @@ class FileStorage(StorageBase):
                 self.info.update(info)
 
         elif mode == "writing":
-            # open file for writing data; delete potentially present data
             if self._is_writing:
                 msg = "Currently writing data, so mode cannot be switched"
                 raise RuntimeError(msg)
@@ -263,7 +241,6 @@ class FileStorage(StorageBase):
 
     def __len__(self):
         """Return the number of stored items, i.e., time steps."""
-        # determine size of data in HDF5 file
         try:
             length = len(self.times)
         except OSError:
@@ -271,20 +248,15 @@ class FileStorage(StorageBase):
 
         if self._data_length is None:
             return length
-        # size of stored data is smaller since preallocation was used
         return min(length, self._data_length)
 
     @property
     def times(self):
-        """:class:`~numpy.ndarray`: The times at which data is available."""
-        self._open("reading")
-        return self._times
+        pass
 
     @property
     def data(self):
-        """:class:`~numpy.ndarray`: The actual data for all time."""
-        self._open("reading")
-        return self._data
+        pass
 
     def clear(self, clear_data_shape: bool = False):
         """Truncate the storage by removing all stored data.
@@ -298,7 +270,6 @@ class FileStorage(StorageBase):
             return
 
         if self._is_writing:
-            # remove data from opened file
             self._logger.info("Truncate data in hdf5 file")
             if "times" in self._file:
                 del self._file["times"]
@@ -312,7 +283,6 @@ class FileStorage(StorageBase):
             self._data_length = 0  # start writing from start
 
         elif self.filename.is_file():
-            # we do not currently write to the file => clear by removing file completely
             self._logger.info("Truncate data by removing hdf5 file")
 
             self._open("closed")  # close file if it was opened
@@ -337,15 +307,11 @@ class FileStorage(StorageBase):
             msg = f"{self.__class__.__name__} is already in writing mode"
             raise RuntimeError(msg)
 
-        # delete data if truncation is requested. This is for instance necessary
-        # to remove older data with incompatible data_shape
         if self.write_mode == "truncate" or self.write_mode == "truncate_once":
             self.clear(clear_data_shape=True)
 
-        # initialize the writing, setting current data shape
         super().start_writing(field, info=info)
 
-        # initialize the file for writing with the correct mode
         self._logger.debug("Start writing with mode '%s'", self.write_mode)
         if self.write_mode == "truncate_once":
             self._open("writing", info)
@@ -369,7 +335,6 @@ class FileStorage(StorageBase):
             raise ValueError(msg)
 
         if not self.keep_opened:
-            # store extra information as attributes
             hdf_write_attributes(self._file, self.info)
 
         self._is_writing = True
@@ -394,15 +359,12 @@ class FileStorage(StorageBase):
                 raise RuntimeError(msg)
 
         else:
-            # need to reopen the file
             self._open("appending")
 
-        # write the new data
         if self._data_length >= len(self._data):
             self._data.resize((self._data_length + 1, *self.data_shape))
         self._data[self._data_length] = data
 
-        # write the new time
         if time is None:
             if len(self._times) == 0:
                 time = 0
@@ -431,7 +393,6 @@ class FileStorage(StorageBase):
             return
         self._logger.debug("End writing")
 
-        # store extra information as attributes
         hdf_write_attributes(self._file, self.info)
         self._file.flush()
         self.close()

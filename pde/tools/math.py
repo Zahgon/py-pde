@@ -1,13 +1,3 @@
-"""Auxiliary mathematical functions.
-
-.. autosummary::
-   :nosignatures:
-
-   SmoothData1D
-   OnlineStatistics
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -21,11 +11,6 @@ if TYPE_CHECKING:
 
 
 class SmoothData1D:
-    """Allows smoothing data in 1d using a Gaussian kernel of defined width.
-
-    The data is given a pairs of `x` and `y`, the assumption being that there is
-    an underlying relation `y = f(x)`.
-    """
 
     sigma_auto_scale: float = 10
     """float: scale for setting automatic values for sigma"""
@@ -48,7 +33,6 @@ class SmoothData1D:
             msg = "`x` and `y` must have equal number of elements"
             raise ValueError(msg)
 
-        # only take finite values
         idx = np.isfinite(self.y)
         if not np.all(idx):
             self.x = self.x[idx]
@@ -61,8 +45,7 @@ class SmoothData1D:
 
     @property
     def bounds(self) -> tuple[float, float]:
-        """Return minimal and maximal `x` values."""
-        return float(self.x.min()), float(self.x.max())
+        pass
 
     def __contains__(self, x: float) -> bool:
         """Checks whether the value `x` is contained in the range of x-values."""
@@ -82,7 +65,6 @@ class SmoothData1D:
         xs = np.ravel(xs)
         scale = 0.5 * self.sigma**-2
 
-        # determine the weights of all input points
         with np.errstate(under="ignore"):
             weight = np.exp(-scale * (self.x[:, None] - xs[None, :]) ** 2)
             weight_sum = weight.sum(axis=0)
@@ -93,37 +75,10 @@ class SmoothData1D:
         return result.reshape(shape)  # type: ignore
 
     def derivative(self, xs: ArrayLike) -> NumericArray:
-        """Return the derivative of the smoothed values for the positions `xs`
-
-        Note that this value
-
-        Args:
-            xs (list of :class:`~numpy.ndarray`): the x-values
-
-        Returns:
-            :class:`~numpy.ndarray`: The associated values of the derivative
-        """
-        xs = np.asanyarray(xs)
-        shape = xs.shape
-        xs = np.ravel(xs)
-        scale = 0.5 * self.sigma**-2
-
-        # determine the weights of all input points
-        with np.errstate(under="ignore"):
-            ws = np.exp(-scale * (self.x[:, None] - xs[None, :]) ** 2)
-            # first axis varies internal points where we know values
-            # second axis gives positions at which we want to evaluate values
-            ws_sum = ws.sum(axis=0)
-            i = ws_sum > 0
-            ws[..., i] /= ws_sum[i]
-
-        diff = 2 * scale * (self.x[:, None] - xs[None, :])
-        result = self.y @ (diff * ws) - (self.y @ ws) * (diff * ws).sum(axis=0)
-        return result.reshape(shape)  # type: ignore
+        pass
 
 
 class OnlineStatistics:
-    """Class for using an online algorithm for calculating statistics."""
 
     mean: float
     """float: recorded mean"""
@@ -139,16 +94,11 @@ class OnlineStatistics:
 
     @property
     def var(self) -> float:
-        """float: recorded variance"""
-        DDOF = 0
-        if self.count <= DDOF:
-            return math.nan
-        return self._mean2 / (self.count - DDOF)
+        pass
 
     @property
     def std(self) -> float:
-        """float: recorded standard deviation"""
-        return np.sqrt(self.var)  # type: ignore
+        pass
 
     def add(self, value: float) -> None:
         """Add a value to the accumulator.

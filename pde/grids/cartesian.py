@@ -1,13 +1,3 @@
-"""Cartesian grids of arbitrary dimension.
-
-.. autosummary::
-   :nosignatures:
-
-   CartesianGrid
-   UnitGrid
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -34,30 +24,6 @@ if TYPE_CHECKING:
 
 
 class CartesianGrid(GridBase):
-    r"""D-dimensional Cartesian grid with uniform discretization for each axis.
-
-    The grids can be thought of as a collection of n-dimensional boxes, called cells, of
-    equal length in each dimension. The bounds then defined the total volume covered by
-    these cells, while the cell coordinates give the location of the box centers. We
-    index the boxes starting from 0 along each dimension. Consequently, the cell
-    :math:`i-\frac12` corresponds to the left edge of the  covered interval and the
-    index :math:`i+\frac12` corresponds to the right edge, when the dimension is covered
-    by d boxes.
-
-    In particular, the discretization along dimension :math:`k` is defined as
-
-    .. math::
-            x^{(k)}_i &= x^{(k)}_\mathrm{min} + \left(i + \frac12\right)
-                \Delta x^{(k)}
-            \quad \text{for} \quad i = 0, \ldots, N^{(k)} - 1
-        \\
-            \Delta x^{(k)} &= \frac{x^{(k)}_\mathrm{max} -
-                                    x^{(k)}_\mathrm{min}}{N^{(k)}}
-
-    where :math:`N^{(k)}` is the number of cells along this dimension. Consequently,
-    cells have dimension :math:`\Delta x^{(k)}` and cover the interval
-    :math:`[x^{(k)}_\mathrm{min}, x^{(k)}_\mathrm{max}]`.
-    """
 
     cuboid: Cuboid
 
@@ -91,19 +57,16 @@ class CartesianGrid(GridBase):
             raise ValueError(msg)
 
         if bounds_arr.ndim == 1 or bounds_arr.shape[1] == 1:
-            # only set the upper bounds
             bounds_arr = np.atleast_1d(np.squeeze(bounds_arr))
             self.cuboid = Cuboid(np.zeros_like(bounds_arr), bounds_arr, mutable=False)
 
         elif bounds_arr.ndim == 2 and bounds_arr.shape[1] == 2:
-            # upper and lower bounds of the grid are given
             self.cuboid = Cuboid.from_bounds(bounds_arr, mutable=False)
 
         else:
             msg = f"Do not know how to interpret shape {bounds_arr.shape} for bounds"
             raise ValueError(msg)
 
-        # handle the shape array
         shape = _check_shape(shape)
         if len(shape) == 1 and self.cuboid.dim > 1:
             shape = (int(shape[0]),) * self.cuboid.dim
@@ -113,7 +76,6 @@ class CartesianGrid(GridBase):
         self._shape = _check_shape(shape)
         self.c = CartesianCoordinates(dim=len(self.shape))
 
-        # initialize the base class
         super().__init__()
 
         if isinstance(periodic, (bool, np.bool_)):
@@ -127,7 +89,6 @@ class CartesianGrid(GridBase):
         else:
             self._periodic = list(periodic)
 
-        # determine the coordinates
         p1, p2 = self.cuboid.corners
         axes_coords, discretization = [], []
         for d in range(self.dim):
@@ -138,7 +99,6 @@ class CartesianGrid(GridBase):
         self._axes_coords = tuple(axes_coords)
         self._axes_bounds = tuple(self.cuboid.bounds)
 
-        # name all the boundaries
         self.boundary_names = {"left": (0, False), "right": (0, True)}
         if self.num_axes > 1:
             self.boundary_names.update({"bottom": (1, False), "top": (1, True)})
@@ -147,12 +107,7 @@ class CartesianGrid(GridBase):
 
     @property
     def state(self) -> dict[str, Any]:
-        """dict: the state of the grid"""
-        return {
-            "bounds": self.axes_bounds,
-            "shape": self.shape,
-            "periodic": self.periodic,
-        }
+        pass
 
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> CartesianGrid:  # type: ignore
@@ -183,66 +138,20 @@ class CartesianGrid(GridBase):
         shape: Sequence[int],
         periodic: Sequence[bool],
     ) -> CartesianGrid:
-        """
-        Args:
-            bounds (tuple):
-                Give the coordinate range for each axis. This should be a tuple of two
-                number (lower and upper bound) for each axis. The length of `bounds`
-                thus determines the grid dimension.
-            shape (tuple):
-                The number of support points for each axis. The length of `shape` needs
-                to match the grid dimension.
-            periodic (bool or list):
-                Specifies which axes possess periodic boundary conditions. This is
-                either a list of booleans defining periodicity for each individual axis
-                or a single boolean value specifying the same periodicity for all axes.
-
-        Returns:
-            :class:`CartesianGrid`: representing the region chosen by bounds
-        """
-        return CartesianGrid(bounds, shape, periodic)
+        pass
 
     @property
     def volume(self) -> float:
-        """float: total volume of the grid"""
-        return float(self.cuboid.volume)
+        pass
 
     @property
     def cell_volume_data(self):
-        """Size associated with each cell."""
-        return tuple(self.discretization)
+        pass
 
     def iter_mirror_points(
         self, point: NumericArray, with_self: bool = False, only_periodic: bool = True
     ) -> Generator:
-        """Generates all mirror points corresponding to `point`
-
-        Args:
-            point (:class:`~numpy.ndarray`):
-                The point within the grid
-            with_self (bool):
-                Whether to include the point itself
-            only_periodic (bool):
-                Whether to only mirror along periodic axes
-
-        Returns:
-            A generator yielding the coordinates that correspond to mirrors
-        """
-        point = np.asanyarray(point, dtype=np.double)
-
-        # find all offsets of the individual axes
-        offsets = []
-        for i in range(self.dim):
-            if only_periodic and not self.periodic[i]:
-                offsets.append([0])
-            else:
-                s = self.cuboid.size[i]
-                offsets.append([-s, 0, s])
-
-        # produce the respective mirrored points
-        for offset in itertools.product(*offsets):
-            if with_self or np.linalg.norm(offset) != 0:
-                yield point + offset
+        pass
 
     def get_random_point(
         self,
@@ -251,126 +160,17 @@ class CartesianGrid(GridBase):
         coords: CoordsType = "cartesian",
         rng: np.random.Generator | None = None,
     ) -> FloatingArray:
-        """Return a random point within the grid.
-
-        Args:
-            boundary_distance (float):
-                The minimal distance this point needs to have from all boundaries.
-            coords (str):
-                Determines the coordinate system in which the point is specified. Valid
-                values are `cartesian`, `cell`, and `grid`;
-                see :meth:`~pde.grids.base.GridBase.transform`.
-            rng (:class:`~numpy.random.Generator`):
-                Random number generator (default: :func:`~numpy.random.default_rng()`)
-
-        Returns:
-            :class:`~numpy.ndarray`: The coordinates of the point
-        """
-        rng = np.random.default_rng(rng)
-
-        # handle the boundary distance
-        cuboid = self.cuboid
-        if boundary_distance != 0:
-            if any(cuboid.size <= 2 * boundary_distance):
-                msg = "Random points would be too close to boundary"
-                raise RuntimeError(msg)
-            cuboid = cuboid.buffer(-boundary_distance)
-
-        # create random point
-        point = cuboid.pos + rng.random(self.dim) * cuboid.size
-
-        if coords == "cartesian" or coords == "grid":
-            return point  # type: ignore
-        if coords == "cell":
-            return self.transform(point, "grid", "cell")
-        msg = f"Unknown coordinate system `{coords}`"
-        raise ValueError(msg)
+        pass
 
     def difference_vector(
         self, p1: FloatingArray, p2: FloatingArray, *, coords: CoordsType = "grid"
     ) -> FloatingArray:
-        return self._difference_vector(
-            p1, p2, coords=coords, periodic=self.periodic, axes_bounds=self.axes_bounds
-        )
+        pass
 
     def get_line_data(
         self, data: NumericArray, extract: str = "auto"
     ) -> dict[str, Any]:
-        """Return a line cut through the given data.
-
-        Args:
-            data (:class:`~numpy.ndarray`):
-                The values at the grid points
-            extract (str):
-                Determines which cut is done through the grid. Possible choices
-                are (default is `cut_0`):
-
-                * `cut_#`: return values along the axis specified by # and use
-                  the mid point along all other axes.
-                * `project_#`: average values for all axes, except axis #.
-
-                Here, # can either be a zero-based index (from 0 to dim-1) or
-                a letter denoting the axis.
-
-        Returns:
-            dict: A dictionary with information about the line cut, which is convenient
-            for plotting.
-        """
-        if data.shape[-self.dim :] != self.shape:
-            msg = (
-                f"Shape {data.shape} of the data array is not compatible with grid "
-                f"shape {self.shape}"
-            )
-            raise ValueError(msg)
-
-        def _get_axis(axis):
-            """Determine the axis from a given specifier."""
-            try:
-                axis = int(axis)
-            except ValueError:
-                try:
-                    axis = self.axes.index(axis)
-                except ValueError:
-                    msg = f"Axis `{axis}` not defined"
-                    raise ValueError(msg) from None
-            return axis
-
-        if extract == "auto":
-            extract = "cut_0"  # use a cut along first axis
-
-        if extract.startswith("cut_"):
-            # consider a cut along a given axis
-            axis = _get_axis(extract[4:])
-            data_y = data
-            rank = data.ndim - self.dim  # rank of data
-            for ax in reversed(range(self.dim)):
-                if ax != axis:
-                    mid_point = self.shape[ax] // 2
-                    data_y = np.take(data_y, mid_point, axis=ax + rank)
-            label_y = f"Cut along {self.axes[axis]}"
-
-        elif extract.startswith("project_"):
-            # consider a projection along a given axis
-            axis = _get_axis(extract[8:])
-            avg_axes = [ax - self.dim for ax in range(self.dim) if ax != axis]
-            data_y = data.mean(axis=tuple(avg_axes))
-            label_y = f"Projection onto {self.axes[axis]}"
-
-        else:
-            msg = f"Unknown extraction method `{extract}`"
-            raise ValueError(msg)
-
-        if self.dim == 1:
-            label_y = ""
-
-        # return the data with the respective labels
-        return {
-            "data_x": self.axes_coords[axis],
-            "data_y": data_y,
-            "extent_x": self.axes_bounds[axis],
-            "label_x": self.axes[axis],
-            "label_y": label_y,
-        }
+        pass
 
     def get_image_data(self, data: NumericArray) -> dict[str, Any]:
         if data.shape[-self.dim :] != self.shape:
@@ -424,32 +224,7 @@ class CartesianGrid(GridBase):
 
     @plot_on_axes()
     def plot(self, ax, **kwargs):
-        r"""Visualize the grid.
-
-        Args:
-            {PLOT_ARGS}
-            \**kwargs: Extra arguments are passed on the to the matplotlib
-                plotting routines, e.g., to set the color of the lines
-        """
-        if self.dim not in {1, 2}:
-            msg = f"Plotting is not implemented for grids of dimension {self.dim}"
-            raise NotImplementedError(msg)
-
-        kwargs.setdefault("color", "k")
-        xb = self.axes_bounds[0]
-        for x in np.linspace(*xb, self.shape[0] + 1):
-            ax.axvline(x, **kwargs)
-        ax.set_xlim(*xb)
-        ax.set_xlabel(self.axes[0])
-
-        if self.dim == 2:
-            yb = self.axes_bounds[1]
-            for y in np.linspace(*yb, self.shape[1] + 1):
-                ax.axhline(y, **kwargs)
-            ax.set_ylim(*yb)
-            ax.set_ylabel(self.axes[1])
-
-            ax.set_aspect(1)
+        pass
 
     def slice(self, indices: Sequence[int]) -> CartesianGrid:
         """Return a subgrid of only the specified axes.
@@ -471,16 +246,6 @@ class CartesianGrid(GridBase):
 
 
 class UnitGrid(CartesianGrid):
-    r"""D-dimensional Cartesian grid with unit discretization in all directions.
-
-    The grids can be thought of as a collection of d-dimensional cells of unit length.
-    The `shape` parameter determines how many boxes there are in each direction. The
-    cells are enumerated starting with 0, so the last cell has index :math:`n-1` if
-    there are :math:`n` cells along a dimension. A given cell :math:`i` extends from
-    coordinates :math:`i` to :math:`i + 1`, so the midpoint is at :math:`i + \frac12`,
-    which is the cell coordinate. Taken together, the cells covers the interval
-    :math:`[0, n]` along this dimension.
-    """
 
     def __init__(
         self, shape: int | Sequence[int], periodic: bool | Sequence[bool] = False
@@ -501,14 +266,12 @@ class UnitGrid(CartesianGrid):
         self.cuboid = Cuboid(np.zeros(self.dim), self.shape)
         self._discretization = np.ones(self.dim)
 
-        # determine the cell center coordinates
         self._axes_coords = tuple(np.arange(n) + 0.5 for n in self.shape)
         self._axes_bounds = tuple(self.cuboid.bounds)
 
     @property
     def state(self) -> dict[str, Any]:
-        """dict: the state of the grid"""
-        return {"shape": self.shape, "periodic": self.periodic}
+        pass
 
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> UnitGrid:  # type: ignore
@@ -526,14 +289,7 @@ class UnitGrid(CartesianGrid):
         return obj
 
     def to_cartesian(self) -> CartesianGrid:
-        """Convert unit grid to :class:`CartesianGrid`
-
-        Returns:
-            :class:`CartesianGrid`: The equivalent cartesian grid
-        """
-        return CartesianGrid(
-            self.cuboid.bounds, shape=self.shape, periodic=self.periodic
-        )
+        pass
 
     def slice(self, indices: Sequence[int]) -> UnitGrid:
         """Return a subgrid of only the specified axes.

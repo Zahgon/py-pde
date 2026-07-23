@@ -1,6 +1,3 @@
-"""
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -17,7 +14,6 @@ if TYPE_CHECKING:
 
 
 class CylindricalCoordinates(CoordinatesBase):
-    """3-dimensional cylindrical coordinates."""
 
     _singleton: CylindricalCoordinates | None = None
     dim = 3
@@ -26,7 +22,6 @@ class CylindricalCoordinates(CoordinatesBase):
     _axes_alt = {"φ": ["phi"]}
 
     def __new__(cls):
-        # cache the instances for each dimension
         if cls._singleton is None:
             cls._singleton = super().__new__(cls)
         return cls._singleton
@@ -47,29 +42,16 @@ class CylindricalCoordinates(CoordinatesBase):
         return np.stack((r, φ, z), axis=-1)
 
     def _mapping_jacobian(self, points: FloatingArray) -> FloatingArray:
-        r, φ = points[..., 0], points[..., 1]
-        sinφ, cosφ = np.sin(φ), np.cos(φ)
-        zero = np.zeros_like(r)
-        return np.array(
-            [
-                [cosφ, -r * sinφ, zero],
-                [sinφ, r * cosφ, zero],
-                [zero, zero, zero + 1],
-            ]
-        )
+        pass
 
     def _volume_factor(self, points: FloatingArray) -> ArrayLike:
-        return points[..., 0]
+        pass
 
     def _cell_volume(self, c_low: FloatingArray, c_high: FloatingArray):
-        r1, φ1, z1 = c_low[..., 0], c_low[..., 1], c_low[..., 2]
-        r2, φ2, z2 = c_high[..., 0], c_high[..., 1], c_high[..., 2]
-        return (φ2 - φ1) * (z2 - z1) * (r2**2 - r1**2) / 2
+        pass
 
     def _scale_factors(self, points: FloatingArray) -> FloatingArray:
-        r = points[..., 0]
-        ones = np.ones_like(r)
-        return np.array([ones, r, ones])
+        pass
 
     def _basis_rotation(self, points: FloatingArray) -> FloatingArray:
         φ = points[..., 1]

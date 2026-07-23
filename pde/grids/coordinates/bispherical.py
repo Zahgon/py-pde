@@ -1,6 +1,3 @@
-"""
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -17,7 +14,6 @@ if TYPE_CHECKING:
 
 
 class BisphericalCoordinates(CoordinatesBase):
-    """3-dimensional bispherical coordinates."""
 
     dim = 3
     axes = ["σ", "τ", "φ"]
@@ -61,33 +57,13 @@ class BisphericalCoordinates(CoordinatesBase):
         return np.stack((σ, τ, φ), axis=-1)
 
     def _mapping_jacobian(self, points: FloatingArray) -> FloatingArray:
-        σ, τ, φ = points[..., 0], points[..., 1], points[..., 2]
-
-        sinσ = np.sin(σ)
-        cosσ = np.cos(σ)
-        sinhτ = np.sinh(τ)
-        coshτ = np.cosh(τ)
-        sinφ = np.sin(φ)
-        cosφ = np.cos(φ)
-        d = cosσ - coshτ
-        factor = self.scale_parameter * d**-2
-
-        return factor * np.array(  # type: ignore
-            [
-                [cosφ * (cosσ * coshτ - 1), -cosφ * sinσ * sinhτ, sinφ * sinσ * d],
-                [sinφ * (cosσ * coshτ - 1), -sinφ * sinσ * sinhτ, -cosφ * sinσ * d],
-                [-sinσ * sinhτ, 1 - cosσ * coshτ, np.zeros_like(σ)],
-            ]
-        )
+        pass
 
     def _volume_factor(self, points: FloatingArray) -> ArrayLike:
-        σ, τ = points[..., 0], points[..., 1]
-        return self.scale_parameter**3 * np.sin(σ) * (np.cosh(τ) - np.cos(σ)) ** -3  # type: ignore
+        pass
 
     def _scale_factors(self, points: FloatingArray) -> FloatingArray:
-        σ, τ = points[..., 0], points[..., 1]
-        sf = self.scale_parameter / (np.cosh(τ) - np.cos(σ))
-        return np.array([sf, sf, sf * np.sin(σ)])
+        pass
 
     def _basis_rotation(self, points: FloatingArray) -> FloatingArray:
         σ, τ, φ = points[..., 0], points[..., 1], points[..., 2]

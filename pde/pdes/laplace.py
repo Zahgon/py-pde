@@ -1,14 +1,3 @@
-"""Solvers for Poisson's and Laplace's equation.
-
-.. autosummary::
-   :nosignatures:
-
-   solve_poisson_equation
-   solve_laplace_equation
-   helmholtz_decomposition
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -71,14 +60,10 @@ def solve_poisson_equation(
     Returns:
         :class:`~pde.fields.scalar.ScalarField`: Field :math:`u` solving the equation.
     """
-    # get the operator information
     operator = get_backend("scipy").get_operator_info(rhs.grid, "poisson_solver")
-    # get the boundary conditions
     bcs = rhs.grid.get_boundary_conditions(bc)
-    # get the executable linear solve routine
     solver = operator.factory(bcs=bcs, **kwargs)
 
-    # solve the poisson problem
     result = ScalarField(rhs.grid, label=label)
     try:
         solver(rhs.data, result.data)  # type: ignore

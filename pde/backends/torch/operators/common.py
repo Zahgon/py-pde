@@ -1,12 +1,3 @@
-"""This module implements infrastructure for differential operators using torch.
-
-.. autosummary::
-   :nosignatures:
-
-   TorchDifferentialOperator
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -27,7 +18,6 @@ if TYPE_CHECKING:
 
 
 class TorchDifferentialOperator(TorchOperatorBase):
-    """Base class for differential operators implemented in torch."""
 
     data_full: Tensor
     rank_in: int = 0
@@ -48,7 +38,6 @@ class TorchDifferentialOperator(TorchOperatorBase):
         """
         super().__init__(dtype=dtype)
 
-        # initialize buffer for full data (including ghost cells)
         self.grid = grid
         full_shape = (grid.dim,) * self.rank_in + tuple(n + 2 for n in self.grid.shape)
         data_full = np.empty(full_shape, dtype=self.dtype)
@@ -58,7 +47,6 @@ class TorchDifferentialOperator(TorchOperatorBase):
             self.apply_bcs = False
 
         elif isinstance(bcs, BoundariesList):
-            # get the ghost cell setters for all boundaries
             if grid != bcs.grid:
                 msg = "Different grids for operator and BCs"
                 raise ValueError(msg)
@@ -89,34 +77,10 @@ class TorchDifferentialOperator(TorchOperatorBase):
             raise NotImplementedError
 
     def get_full_data(self, arr: Tensor, args=None) -> Tensor:
-        """Get full data array including ghost cells.
-
-        Args:
-            arr (:class:`torch.Tensor`):
-                The input data. If boundary conditions are applied, this should contain
-                only the valid grid points. Otherwise, it should already include ghost
-                cells.
-            args:
-                Additional arguments passed to ghost cell setters, e.g., the time `t`.
-
-        Returns:
-            :class:`torch.Tensor`:
-                The full data array including ghost cells with boundary conditions
-                applied if necessary.
-        """
-        if self.apply_bcs:
-            # `arr` only contains the valid data and we need to apply boundary
-            # conditions. We thus use the internal data `self.data_full`
-            self.set_valid(arr)
-            self.ghost_cell_setter(self.data_full, args=args)
-            return self.data_full
-
-        # Assume `arr` already contains the full data
-        return arr
+        pass
 
 
 class TorchIntegralOperator(TorchOperatorBase):
-    """Operator integrating a field implemented in torch."""
 
     def __init__(self, grid: GridBase, *, dtype: DTypeLike):
         """Initialize the torch operator.
@@ -129,13 +93,10 @@ class TorchIntegralOperator(TorchOperatorBase):
         """
         super().__init__(dtype=dtype)
 
-        # initialize cell volumes array necessary for integration
         self.grid = grid
         self.spatial_dims = tuple(range(-grid.num_axes, 0, 1))
         cell_volumes = np.broadcast_to(grid.cell_volumes, grid.shape)
         self.register_array("cell_volumes", cell_volumes.astype(self.dtype))
 
     def forward(self, arr: Tensor) -> Tensor:
-        """Fill internal data array, apply operator, and return valid data."""
-        amounts = arr * self.cell_volumes  # type: ignore
-        return torch.sum(amounts, dim=self.spatial_dims)
+        pass

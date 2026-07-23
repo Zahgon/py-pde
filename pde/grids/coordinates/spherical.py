@@ -1,6 +1,3 @@
-"""
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -17,7 +14,6 @@ if TYPE_CHECKING:
 
 
 class SphericalCoordinates(CoordinatesBase):
-    """3-dimensional spherical coordinates."""
 
     dim = 3
     axes = ["r", "θ", "φ"]
@@ -28,7 +24,6 @@ class SphericalCoordinates(CoordinatesBase):
     _singleton: SphericalCoordinates | None = None
 
     def __new__(cls):
-        # cache the instances for each dimension
         if cls._singleton is None:
             cls._singleton = super().__new__(cls)
         return cls._singleton
@@ -56,29 +51,16 @@ class SphericalCoordinates(CoordinatesBase):
         return np.stack((r, θ, φ), axis=-1)
 
     def _mapping_jacobian(self, points: FloatingArray) -> FloatingArray:
-        r, θ, φ = points[..., 0], points[..., 1], points[..., 2]
-        sinθ, cosθ = np.sin(θ), np.cos(θ)
-        sinφ, cosφ = np.sin(φ), np.cos(φ)
-        return np.array(
-            [
-                [cosφ * sinθ, r * cosφ * cosθ, -r * sinφ * sinθ],
-                [sinφ * sinθ, r * sinφ * cosθ, r * cosφ * sinθ],
-                [cosθ, -r * sinθ, np.zeros_like(θ)],
-            ]
-        )
+        pass
 
     def _volume_factor(self, points: FloatingArray) -> ArrayLike:
-        r, θ = points[..., 0], points[..., 1]
-        return r**2 * np.sin(θ)
+        pass
 
     def _cell_volume(self, c_low: FloatingArray, c_high: FloatingArray):
-        r1, θ1, φ1 = c_low[..., 0], c_low[..., 1], c_low[..., 2]
-        r2, θ2, φ2 = c_high[..., 0], c_high[..., 1], c_high[..., 2]
-        return (φ2 - φ1) * (np.cos(θ1) - np.cos(θ2)) * (r2**3 - r1**3) / 3
+        pass
 
     def _scale_factors(self, points: FloatingArray) -> FloatingArray:
-        r, θ = points[..., 0], points[..., 1]
-        return np.array([np.ones_like(r), r, r * np.sin(θ)])
+        pass
 
     def _basis_rotation(self, points: FloatingArray) -> FloatingArray:
         θ, φ = points[..., 1], points[..., 2]

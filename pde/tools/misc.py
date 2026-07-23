@@ -1,22 +1,3 @@
-"""Miscellaneous python functions.
-
-.. autosummary::
-   :nosignatures:
-
-   module_available
-   ensure_directory_exists
-   decorator_arguments
-   import_class
-   classproperty
-   hybridmethod
-   estimate_computation_speed
-   hdf_write_attributes
-   number
-   get_common_dtype
-   number_array
-
-.. codeauthor:: David Zwicker <david.zwicker@ds.mpg.de>
-"""
 
 from __future__ import annotations
 
@@ -61,11 +42,9 @@ def module_available(
     if cache and module_name in _MODULE_AVAILABILITY_CACHE:
         return _MODULE_AVAILABILITY_CACHE[module_name]  # use cached entry
 
-    # determine whether module can be loaded in principle
     is_available = importlib.util.find_spec(module_name) is not None
 
     if is_available and strict:
-        # try to actually import the module
         try:
             __import__(module_name)
         except ImportError:
@@ -73,7 +52,6 @@ def module_available(
         else:
             is_available = True
 
-    # store value in cache and return it
     if cache:
         _MODULE_AVAILABILITY_CACHE[module_name] = is_available
     return is_available
@@ -93,7 +71,6 @@ def ensure_directory_exists(folder: str | Path):
 
 
 class _FlexibleDecorator(Protocol):
-    """Type of a decorator that can be called with and without arguments."""
 
     @overload
     def __call__(self, function: TFunc) -> TFunc: ...
@@ -105,75 +82,19 @@ class _FlexibleDecorator(Protocol):
 
 
 def decorator_arguments(decorator: Callable) -> _FlexibleDecorator:
-    r"""make a decorator usable with and without arguments:
-
-    The resulting decorator can be used like `@decorator`
-    or `@decorator(\*args, \**kwargs)`
-
-    Inspired by https://stackoverflow.com/a/14412901/932593
-
-    Args:
-        decorator:
-            The decorator that needs to be modified
-
-    Returns:
-        The decorated function
-    """
-
-    @functools.wraps(decorator)
-    def new_decorator(*args, **kwargs):
-        if len(args) == 1 and len(kwargs) == 0 and callable(args[0]):
-            # called without arguments, so function is first argument
-            return decorator(args[0])
-        # decorator is called with arguments, so we need to return a callable
-        return lambda func: decorator(func, *args, **kwargs)
-
-    return new_decorator
+    pass
 
 
 def import_class(identifier: str):
-    """Import a class or module given an identifier.
-
-    Args:
-        identifier (str):
-            The identifier can be a module or a class. For instance, calling the
-            function with the string `identifier == 'numpy.linalg.norm'` is
-            roughly equivalent to running `from numpy.linalg import norm` and
-            would return a reference to `norm`.
-    """
-    module_path, _, class_name = identifier.rpartition(".")
-    if module_path:
-        module = importlib.import_module(module_path)
-        return getattr(module, class_name)
-    # this happens when identifier does not contain a dot
-    return importlib.import_module(class_name)
+    pass
 
 
 class classproperty(property):
-    """Decorator that can be used to define read-only properties for classes.
-
-    This is inspired by the implementation of :mod:`astropy`, see
-    `astropy.org <http://astropy.org/>`_.
-
-    Example:
-        The decorator can be used much like the `property` decorator::
-
-            class Test:
-                item: str = "World"
-
-                @classproperty
-                def message(cls):
-                    return "Hello " + cls.item
-
-
-            print(Test.message)
-    """
 
     def __new__(cls, fget=None, doc=None):
         if fget is None:
-            # use wrapper to support decorator without arguments
             def wrapper(func):
-                return cls(func)
+                pass
 
             return wrapper
 
@@ -188,93 +109,47 @@ class classproperty(property):
             self.__doc__ = doc
 
     def __get__(self, obj, objtype):
-        # The base property.__get__ will just return self here;
-        # instead we pass objtype through to the original wrapped
-        # function (which takes the class as its sole argument)
         return self.fget.__wrapped__(objtype)
 
     def getter(self, fget):
-        return super().getter(self._wrap_fget(fget))
+        pass
 
     def setter(self, fset):
         msg = "classproperty is read-only"
         raise NotImplementedError(msg)
 
     def deleter(self, fdel):
-        msg = "classproperty is read-only"
-        raise NotImplementedError(msg)
+        pass
 
     @staticmethod
     def _wrap_fget(orig_fget):
-        if isinstance(orig_fget, classmethod):
-            orig_fget = orig_fget.__func__
-
-        @functools.wraps(orig_fget)
-        def fget(obj):
-            return orig_fget(obj.__class__)
-
-        return fget
+        pass
 
 
 class hybridmethod:
-    """Descriptor that can be used as a decorator to allow calling a method both as a
-    classmethod and an instance method.
-
-    Adapted from https://stackoverflow.com/a/28238047
-    """
 
     def __init__(self, fclass, finstance=None, doc=None):
         self.fclass = fclass
         self.finstance = finstance
         self.__doc__ = doc or fclass.__doc__
-        # support use on abstract base classes
         self.__isabstractmethod__ = bool(getattr(fclass, "__isabstractmethod__", False))
-        # # support extracting information about the function for sphinx
         if finstance:
             self.__func__ = finstance
 
     def classmethod(self, fclass):
-        return type(self)(fclass, self.finstance, None)
+        pass
 
     def instancemethod(self, finstance):
-        return type(self)(self.fclass, finstance, self.__doc__)
+        pass
 
     def __get__(self, instance, cls):
         if instance is None or self.finstance is None:
-            # either bound to the class, or no instance method available
             return self.fclass.__get__(cls, None)
         return self.finstance.__get__(instance, cls)
 
 
 def estimate_computation_speed(func: TFunc, *args, **kwargs) -> float:
-    """Estimates the computation speed of a function.
-
-    Args:
-        func (callable): The function to call
-
-    Returns:
-        float: the number of times the function can be calculated in one second.
-        The inverse is thus the runtime in seconds per function call
-    """
-    import timeit
-
-    test_duration = kwargs.pop("test_duration", 1)
-
-    # prepare the function
-    if args or kwargs:
-        test_func = functools.partial(func, *args, **kwargs)
-    else:
-        test_func = func  # type: ignore
-
-    # call function once to allow caches be filled
-    test_func()
-
-    # call the function until the total time is achieved
-    number, duration = 1, 0
-    while duration < 0.1 * test_duration:
-        number *= 10
-        duration = timeit.timeit(test_func, number=number)  # type: ignore
-    return number / duration
+    pass
 
 
 def hdf_write_attributes(
@@ -339,43 +214,7 @@ def get_common_dtype(*args):
 def number_array(
     data: ArrayLike, dtype: DTypeLike | None = None, copy: bool | None = None
 ) -> NumericArray:
-    """Convert data into an array, assuming float numbers if no dtype is given.
-
-    Args:
-        data (:class:`~numpy.ndarray`):
-            The data that needs to be converted to a number array. This can also be any
-            iterable of numbers.
-        dtype (numpy dtype):
-            The data type of the field. All the numpy dtypes are supported. If omitted,
-            it will be :class:`~numpy.double` unless `data` contains complex numbers in
-            which case it will be :class:`~numpy.cdouble`.
-        copy (bool):
-            Whether the data must be copied (in which case the original array is left
-            untouched). The default `None` implies that data is only copied if
-            necessary, e.g., when changing the dtype.
-
-    Returns:
-        :class:`~numpy.ndarray`: An array with the correct dtype
-    """
-    if np.__version__.startswith("1") and copy is None:
-        copy = False  # fall-back for numpy 1
-
-    if dtype is None:
-        # dtype needs to be determined automatically
-        try:
-            # convert the result to a numpy array with the given dtype
-            result = np.array(data, dtype=get_common_dtype(data), copy=copy)
-        except TypeError:
-            # Conversion can fail when `data` contains a complex sympy number, i.e.,
-            # sympy.I. In this case, we simply try to convert the expression using a
-            # complex dtype
-            result = np.array(data, dtype=np.cdouble, copy=copy)
-
-    else:
-        # a specific dtype is requested
-        result = np.array(data, dtype=np.dtype(dtype), copy=copy)
-
-    return result
+    pass
 
 
 def get_array_namespace(arr: TNativeArray) -> types.ModuleType:
@@ -394,7 +233,6 @@ def get_array_namespace(arr: TNativeArray) -> types.ModuleType:
         many cases this will be :mod:`numpy`.
     """
     if arr.__class__.__name__ == "Tensor":
-        # likely a torch Tensor
         import torch
 
         return torch
